@@ -216,7 +216,7 @@ final class ShareViewController: SLComposeServiceViewController {
                         let name = url.pathExtension.isEmpty
                             ? url.lastPathComponent + "." + (UTType(movieType)?.preferredFilenameExtension ?? "mov")
                             : url.lastPathComponent
-                        finished(.success(try ShareMailbox.stageFile(url, name: name, id: draftID)))
+                        finished(.success(try ShareMailbox.stageFile(url, name: name, id: draftID, isMovie: true)))
                     } catch { finished(.failure(error)) }
                 }
             } else if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {

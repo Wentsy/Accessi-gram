@@ -40,7 +40,7 @@ final class AccessibleHelpController: UITableViewController {
             Topic(title: "表情回應",
                   explanation: "訊息選單的表情回應會先向 Telegram 查詢這則訊息允許使用的表情，不能回應的訊息會提示原因。已回應的表情可再次選擇來取消；訊息旁白會朗讀現有回應的表情、數量及自己是否已回應。"),
             Topic(title: "轉寄訊息",
-                  explanation: "從訊息選單選「轉寄訊息」，在最近聊天清單中搜尋或選擇收件者。轉寄使用 Telegram 原生功能，原始照片、影片、檔案、文字連結及媒體說明會一起傳送；若原訊息禁止轉寄，Telegram 會回報失敗原因。"),
+                  explanation: "從訊息選單選「轉寄訊息」，在最近聊天清單中搜尋或選擇收件者。轉寄使用 Telegram 原生功能，原始照片、影片、檔案、文字連結及媒體說明會一起傳送；超過 19 MB 的影片轉寄到機器人時，會下載並壓縮，連同原說明作為新影片送出；若原訊息禁止轉寄，Telegram 會回報失敗原因。"),
             Topic(title: "搜尋聊天內容",
                   explanation: "進入聊天室後，在右上角點「搜尋聊天內容」，輸入關鍵字按搜尋。搜尋 Telegram 的聊天歷史，會同時試繁體和簡體的字形，點兩下結果可回到聊天室並直接跳至該則訊息。"),
             Topic(title: "快速翻譯",
@@ -56,7 +56,7 @@ final class AccessibleHelpController: UITableViewController {
             Topic(title: "前景震動",
                   explanation: "App 開啟期間收到新訊息會震動，設定可選擇開啟或關閉；載入舊訊息與自己送出的訊息不會觸發。"),
             Topic(title: "從其他 App 分享",
-                  explanation: "在其他 App 的分享介面選擇 Accessi Gram，先選擇聯絡人或群組，再輸入說明文字。分享選單會直接從 Telegram 取得最近的聊天清單，讓你選擇聯絡人、群組或頻道。分享延伸功能擁有獨立的 Telegram 登入。第一次分享時在分享視窗完成一次登入，往後會保留登入狀態，不需要再開啟主 App，也不需要 App Groups 簽署權限。選好最近對話、輸入說明後直接傳送，收到 Telegram 成功回報才結束分享。分享影片到機器人私聊時，會自動將超過 30 MB 的影片壓縮後傳送。處理期間請保持分享視窗開啟。")
+                  explanation: "在其他 App 的分享介面選擇 Accessi Gram，先選擇聯絡人或群組，再輸入說明文字。分享選單會直接從 Telegram 取得最近的聊天清單，讓你選擇聯絡人、群組或頻道。分享延伸功能擁有獨立的 Telegram 登入。第一次分享時在分享視窗完成一次登入，往後會保留登入狀態，不需要再開啟主 App，也不需要 App Groups 簽署權限。選好最近對話、輸入說明後直接傳送，收到 Telegram 成功回報才結束分享。分享影片到機器人私聊時，會自動將超過 19 MB 的影片壓縮後傳送。處理期間請保持分享視窗開啟。")
         ]),
         ("其他", [
             Topic(title: "登入與同步",

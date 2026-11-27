@@ -371,18 +371,7 @@ final class ExtensionTelegramSender {
                 "has_spoiler": false
             ]
         case "video":
-            return [
-                "@type": "inputMessageVideo",
-                "video": [
-                    "@type": "inputVideo", "video": local,
-                    "added_sticker_file_ids": [],
-                    "start_timestamp": 0, "duration": 0,
-                    "width": 0, "height": 0, "supports_streaming": true
-                ] as TDJSON,
-                "caption": text,
-                "show_caption_above_media": false,
-                "has_spoiler": false
-            ]
+            return BotVideo.message(path: url.path, caption: text)
         default:
             return [
                 "@type": "inputMessageDocument",

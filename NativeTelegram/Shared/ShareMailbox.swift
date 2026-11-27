@@ -37,7 +37,7 @@ enum ShareMailbox {
         return (try? JSONDecoder().decode([ShareRecipient].self, from: data)) ?? []
     }
 
-    static func stageFile(_ source: URL, name: String, id: String) throws -> ShareAttachment {
+    static func stageFile(_ source: URL, name: String, id: String, isMovie: Bool = false) throws -> ShareAttachment {
         let folder = root.appendingPathComponent("shared-uploads", isDirectory: true)
             .appendingPathComponent(id, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -61,7 +61,7 @@ enum ShareMailbox {
         }
         try FileManager.default.copyItem(at: source, to: destination)
         let ext = destination.pathExtension.lowercased()
-        let kind = ["jpg", "jpeg", "png", "heic", "webp"].contains(ext)
+        let kind = isMovie ? "video" : ["jpg", "jpeg", "png", "heic", "webp"].contains(ext)
             ? "photo" : (UTType(filenameExtension: ext)?.conforms(to: .movie) == true) ? "video" : "document"
         return ShareAttachment(
             relativePath: "shared-uploads/\(id)/\(destination.lastPathComponent)", kind: kind

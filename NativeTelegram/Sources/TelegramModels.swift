@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 import Combine
 
 struct TelegramContact: Identifiable {
@@ -166,6 +167,7 @@ struct TelegramMessage: Identifiable, Equatable {
     var links: [TelegramMessageLink]
     let date: Date
     var fileID: Int
+    var isVideoAttachment = false
     var fileKind: String
     var outgoing: Bool
     var buttons: [BotButton]
@@ -304,6 +306,10 @@ struct TelegramMessage: Identifiable, Equatable {
         default:
             prefix = type.replacingOccurrences(of: "message", with: "")
         }
+        let document = content.object("document")
+        isVideoAttachment = type == "messageVideo" || type == "messageVideoNote" ||
+            (type == "messageDocument" && (document.text("mime_type").hasPrefix("video/") ||
+                UTType(filenameExtension: (document.text("file_name") as NSString).pathExtension)?.conforms(to: .movie) == true))
         body = [prefix, caption].filter { !$0.isEmpty }.joined(separator: "，")
         if body.isEmpty { body = "空白訊息" }
         let formatted = type == "messageText" ? content.object("text") : content.object("caption")
