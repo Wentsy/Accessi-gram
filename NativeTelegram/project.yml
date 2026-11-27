@@ -21,6 +21,7 @@ targets:
     sources:
       - Sources
       - Shared/BotVideo.swift
+      - Shared/MediaCache.swift
       - Resources/LaunchScreen.storyboard
     dependencies:
       - package: TDLibFramework
@@ -56,6 +57,7 @@ targets:
       - ShareExtension/ShareLoginController.swift
       - ShareExtension/ExtensionTelegramSender.swift
       - Shared/BotVideo.swift
+      - Shared/MediaCache.swift
       - Shared/ShareMailbox.swift
       - Shared/ShareSessionBootstrap.swift
     dependencies:

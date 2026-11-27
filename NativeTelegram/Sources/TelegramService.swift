@@ -271,6 +271,7 @@ final class TelegramService: ObservableObject {
             }
             vibrateIfIncoming(message)
         case "updateMessageSendSucceeded":
+            removeDeliveredCopy(json)
             let message = json.object("message")
             threads[message.number("chat_id")]?.remove([json.number("old_message_id")])
             receive(message)
@@ -345,6 +346,13 @@ final class TelegramService: ObservableObject {
             let firstReady = authStage != .ready
             authStage = .ready
             if firstReady {
+                MediaCache.configure(sizeMiB: 256) { self.request($0, $1) }
+                DispatchQueue.global(qos: .utility).async {
+                    MediaCache.prune(FileManager.default.temporaryDirectory) {
+                        $0.lastPathComponent.hasPrefix("voice-") && $0.pathExtension == "wav"
+                    }
+                }
+                reconcileUploadCopies()
                 authorizedSince = Date()
                 alreadyVibrated.removeAll()
                 recentVibrationIDs.removeAll()
@@ -721,6 +729,43 @@ final class TelegramService: ObservableObject {
     // TDLib >= 1.8.65 expects inputPhoto/inputVideo/inputVoiceNote/
     // inputDocument containing inputFileLocal, not a raw inputFileLocal
     // directly at the inputMessageContent level.
+    private var uploadCopies = UserDefaults.standard.dictionary(forKey: "uploadCopies") as? [String: String] ?? [:]
+
+    private func trackCopy(_ url: URL, response: JSONObject) {
+        guard url.standardizedFileURL.path.hasPrefix(FileManager.default.temporaryDirectory.standardizedFileURL.path + "/") else { return }
+        if response.object("sending_state").isEmpty {
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+        let key = "\(response.number("chat_id"))/\(response.number("id"))"
+        uploadCopies[key] = url.path
+        UserDefaults.standard.set(uploadCopies, forKey: "uploadCopies")
+    }
+
+    private func removeDeliveredCopy(_ update: JSONObject) {
+        let key = "\(update.object("message").number("chat_id"))/\(update.number("old_message_id"))"
+        discardUploadCopy(key)
+    }
+
+    private func reconcileUploadCopies() {
+        for key in uploadCopies.keys {
+            let ids = key.split(separator: "/").compactMap { Int64($0) }
+            guard ids.count == 2 else { continue }
+            request("getMessageLocally", ["chat_id": ids[0], "message_id": ids[1]]) { result in
+                if result.number("code") == 404 ||
+                    (result.text("@type") == "message" && result.object("sending_state").isEmpty) {
+                    self.discardUploadCopy(key)
+                }
+            }
+        }
+    }
+
+    private func discardUploadCopy(_ key: String) {
+        guard let path = uploadCopies.removeValue(forKey: key) else { return }
+        try? FileManager.default.removeItem(atPath: path)
+        UserDefaults.standard.set(uploadCopies, forKey: "uploadCopies")
+    }
+
     func sendMedia(chatID: Int64, fileURL: URL, kind: String,
                    caption: String = "", duration: Int = 0) {
         let path = fileURL.path
@@ -795,6 +840,7 @@ final class TelegramService: ObservableObject {
                     self.errorMessage = "附件傳送失敗：\(reason)"
                 }
             } else if response.text("@type") == "message" {
+                self.trackCopy(fileURL, response: response)
                 UIAccessibility.post(notification: .announcement,
                                      argument: "已提交附件，正在傳送")
             }
@@ -932,7 +978,8 @@ final class TelegramService: ObservableObject {
         let payload = BotVideo.message(path: resized.path, caption: caption,
                                        spoiler: content.flag("has_spoiler"), captionAbove: content.flag("show_caption_above_media"))
         do {
-            _ = try await query("sendMessage", ["chat_id": target, "input_message_content": payload])
+            let sent = try await query("sendMessage", ["chat_id": target, "input_message_content": payload])
+            trackCopy(resized, response: sent)
         } catch {
             try? FileManager.default.removeItem(at: resized)
             throw error

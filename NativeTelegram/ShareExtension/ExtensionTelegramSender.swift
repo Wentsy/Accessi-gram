@@ -280,6 +280,11 @@ final class ExtensionTelegramSender {
                 }
             }
         case "authorizationStateReady":
+            if !authReady {
+                MediaCache.configure(sizeMiB: 64) { self.call($0, $1) }
+                let drafts = ShareMailbox.root.appendingPathComponent("shared-uploads")
+                MediaCache.prune(drafts) { UUID(uuidString: $0.lastPathComponent) != nil }
+            }
             authReady = true
             updateStage(.ready)
         case "authorizationStateWaitPhoneNumber":

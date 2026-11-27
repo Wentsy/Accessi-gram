@@ -59,6 +59,8 @@ final class AccessibleHelpController: UITableViewController {
                   explanation: "在其他 App 的分享介面選擇 Accessi Gram，先選擇聯絡人或群組，再輸入說明文字。分享選單會直接從 Telegram 取得最近的聊天清單，讓你選擇聯絡人、群組或頻道。分享延伸功能擁有獨立的 Telegram 登入。第一次分享時在分享視窗完成一次登入，往後會保留登入狀態，不需要再開啟主 App，也不需要 App Groups 簽署權限。選好最近對話、輸入說明後直接傳送，收到 Telegram 成功回報才結束分享。分享影片到機器人私聊時，會自動將超過 19 MB 的影片壓縮後傳送。處理期間請保持分享視窗開啟。")
         ]),
         ("其他", [
+            Topic(title: "聊天附件快取",
+                  explanation: "圖片、影片、語音和文件會自動整理。主程式以 256 MiB、分享功能以 64 MiB 為清理目標，超過七天沒有使用的附件也會排入清理。聊天紀錄會保留，相簿和檔案 App 裡的原檔也會保留。"),
             Topic(title: "登入與同步",
                   explanation: "更新 App 時保留相同的 Bundle ID、Keychain 權限與 TDLib 資料庫，通常不需要重新登入。聊天列表會持續從 Telegram 載入對話，設定中的重新同步對話可主動要求更新。"),
             Topic(title: "無障礙說明",
