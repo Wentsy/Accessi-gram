@@ -34,7 +34,7 @@ final class AccessibleHelpController: UITableViewController {
             Topic(title: "訊息上下滑動",
                   explanation: "在一則訊息上以單指上下滑，選擇回覆、複製、翻譯成繁體中文、更多操作或開啟附件，再點兩下執行。更多操作會使用 iOS 原生動作選單，裡面的按鈕可直接以旁白左右滑。讀完最新訊息可以繼續滑到照片、檔案和編輯框。"),
             Topic(title: "開啟訊息連結",
-                  explanation: "遇到含網址或文字超連結的訊息、媒體說明，在這則訊息上切換到旁白的動作轉輪，選擇「開啟連結」，點兩下就會透過 iOS 系統交由預設瀏覽器開啟。每個連結各有一個獨立動作。"),
+                  explanation: "遇到含網址或文字超連結的訊息、媒體說明，在這則訊息上切換到旁白的動作轉輪，選擇「開啟連結」，點兩下就能開啟。Telegram 群組或頻道邀請會在 Accessi Gram 顯示名稱，按「加入」或「申請加入」即可。一般網頁會用預設瀏覽器開啟。每個連結各有一個獨立動作。"),
             Topic(title: "刪除整則對話",
                   explanation: "在聊天列表找到私聊，使用旁白動作轉輪選「刪除對話」，依 Telegram 權限選擇僅為我刪除或為雙方刪除。群組和頻道會顯示「退出群組」或「離開頻道」，確認後才執行。也支援一般列表滑動操作。"),
             Topic(title: "表情回應",
@@ -56,7 +56,7 @@ final class AccessibleHelpController: UITableViewController {
             Topic(title: "前景震動",
                   explanation: "App 開啟期間收到新訊息會震動，設定可選擇開啟或關閉；載入舊訊息與自己送出的訊息不會觸發。"),
             Topic(title: "從其他 App 分享",
-                  explanation: "在其他 App 的分享介面選擇 Accessi Gram，先選擇聯絡人或群組，再輸入說明文字。分享選單會直接從 Telegram 取得最近的聊天清單，讓你選擇聯絡人、群組或頻道。分享延伸功能擁有獨立的 Telegram 登入。第一次分享時在分享視窗完成一次登入，往後會保留登入狀態，不需要再開啟主 App，也不需要 App Groups 簽署權限。選好最近對話、輸入說明後直接傳送，收到 Telegram 成功回報才結束分享。大型影片仍需保持分享視窗開啟。")
+                  explanation: "在其他 App 的分享介面選擇 Accessi Gram，先選擇聯絡人或群組，再輸入說明文字。分享選單會直接從 Telegram 取得最近的聊天清單，讓你選擇聯絡人、群組或頻道。分享延伸功能擁有獨立的 Telegram 登入。第一次分享時在分享視窗完成一次登入，往後會保留登入狀態，不需要再開啟主 App，也不需要 App Groups 簽署權限。選好最近對話、輸入說明後直接傳送，收到 Telegram 成功回報才結束分享。分享影片到機器人私聊時，會自動將超過 30 MB 的影片壓縮後傳送。處理期間請保持分享視窗開啟。")
         ]),
         ("其他", [
             Topic(title: "登入與同步",

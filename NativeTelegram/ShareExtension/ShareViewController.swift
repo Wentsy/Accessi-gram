@@ -207,7 +207,19 @@ final class ShareViewController: SLComposeServiceViewController {
                 group.leave()
             }
 
-            if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            if let movieType = provider.registeredTypeIdentifiers.first(where: {
+                UTType($0)?.conforms(to: .movie) == true
+            }) {
+                provider.loadFileRepresentation(forTypeIdentifier: movieType) { url, error in
+                    do {
+                        guard let url else { throw error ?? ShareImportError.invalidFile }
+                        let name = url.pathExtension.isEmpty
+                            ? url.lastPathComponent + "." + (UTType(movieType)?.preferredFilenameExtension ?? "mov")
+                            : url.lastPathComponent
+                        finished(.success(try ShareMailbox.stageFile(url, name: name, id: draftID)))
+                    } catch { finished(.failure(error)) }
+                }
+            } else if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
                 provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) {
                     item, error in
                     if let url = item as? URL, url.isFileURL {

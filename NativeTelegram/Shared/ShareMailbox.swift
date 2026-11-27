@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 struct ShareRecipient: Codable, Identifiable {
     let id: String
@@ -61,7 +62,7 @@ enum ShareMailbox {
         try FileManager.default.copyItem(at: source, to: destination)
         let ext = destination.pathExtension.lowercased()
         let kind = ["jpg", "jpeg", "png", "heic", "webp"].contains(ext)
-            ? "photo" : ["mp4", "mov", "m4v"].contains(ext) ? "video" : "document"
+            ? "photo" : (UTType(filenameExtension: ext)?.conforms(to: .movie) == true) ? "video" : "document"
         return ShareAttachment(
             relativePath: "shared-uploads/\(id)/\(destination.lastPathComponent)", kind: kind
         )

@@ -127,9 +127,11 @@ struct TelegramMessageLink: Equatable {
             let label = nsText.substring(with: range)
             let target = kind == "textEntityTypeTextUrl"
                 ? entity.object("type").text("url") : label
-            let address = target.hasPrefix("www.") ? "https://" + target : target
+            let bareHost = target.split(separator: "/").first.map { $0.lowercased() } ?? ""
+            let addScheme = target.hasPrefix("www.") || ["t.me", "telegram.me", "telegram.dog"].contains(bareHost)
+            let address = addScheme ? "https://" + target : target
             guard let url = URL(string: address),
-                  url.scheme == "https" || url.scheme == "http",
+                  ["http", "https", "tg"].contains(url.scheme?.lowercased() ?? ""),
                   url.host != nil else { continue }
             let link = TelegramMessageLink(title: label, address: address,
                                            isHidden: kind == "textEntityTypeTextUrl")
@@ -139,7 +141,7 @@ struct TelegramMessageLink: Equatable {
         let detector = try! NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
         for match in detector.matches(in: text, range: NSRange(location: 0, length: nsText.length)) {
             guard let url = match.url,
-                  url.scheme == "https" || url.scheme == "http",
+                  ["http", "https", "tg"].contains(url.scheme?.lowercased() ?? ""),
                   !links.contains(where: { $0.address == url.absoluteString }) else { continue }
             links.append(TelegramMessageLink(
                 title: nsText.substring(with: match.range),

@@ -435,14 +435,24 @@ final class ExtensionTelegramSender {
             return
         }
 
+        var sendingToBot = false
+        if share.attachments.contains(where: { $0.kind == "video" }) {
+            sendingToBot = try await BotVideo.isBot(chatID: chatID, query: query)
+        }
         for (index, item) in share.attachments.enumerated() {
             // A retry after a partial upload must not duplicate successful
             // attachments from the same share sheet session.
             if deliveredShareItems[share.id]?.contains(index) == true { continue }
             let file = ShareMailbox.url(for: item)
+            var upload = file
+            if sendingToBot && item.kind == "video" {
+                progress("正在準備影片")
+                upload = try await BotVideo.prepare(file)
+            }
+            defer { if upload != file { try? FileManager.default.removeItem(at: upload) } }
             progress("正在傳送第 \(index + 1) 個附件，共 \(share.attachments.count) 個")
             let caption = index == 0 ? share.caption : ""
-            let content = messageContent(item, at: file, caption: caption)
+            let content = messageContent(item, at: upload, caption: caption)
             try await deliver(chatID: chatID, content: content)
             deliveredShareItems[share.id, default: []].insert(index)
         }

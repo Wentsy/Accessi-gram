@@ -37,7 +37,7 @@ struct ChatScreen: View {
                 onBotMenu: { message in showBotMenu(message) },
                 onOpenLink: { link in
                     if let url = URL(string: link.address) {
-                        UIApplication.shared.open(url)
+                        service.openLink(url)
                     }
                 }
             )
@@ -100,7 +100,13 @@ struct ChatScreen: View {
                         for url in urls {
                             do {
                                 let local = try await AttachmentPreparation.copyFromFiles(url)
-                                service.sendMedia(chatID: chatID, fileURL: local, kind: "document")
+                                if UTType(filenameExtension: local.pathExtension)?.conforms(to: .movie) == true,
+                                   try await BotVideo.isBot(chatID: chatID, query: service.query) {
+                                    let video = try await BotVideo.prepare(local)
+                                    service.sendMedia(chatID: chatID, fileURL: video, kind: "video")
+                                } else {
+                                    service.sendMedia(chatID: chatID, fileURL: local, kind: "document")
+                                }
                                 UIAccessibility.post(notification: .announcement,
                                                      argument: "正在傳送 \(url.lastPathComponent)")
                             } catch {
@@ -130,7 +136,13 @@ struct ChatScreen: View {
                         guard let movie = try await selection.loadTransferable(type: ImportedMovie.self) else {
                             throw AttachmentPreparation.Failure.unreadableFile
                         }
-                        let mp4 = try await AttachmentPreparation.videoForTelegram(movie.url)
+                        let bot = try await BotVideo.isBot(chatID: chatID, query: service.query)
+                        let mp4: URL
+                        if bot {
+                            mp4 = try await BotVideo.prepare(movie.url)
+                        } else {
+                            mp4 = try await AttachmentPreparation.videoForTelegram(movie.url)
+                        }
                         service.sendMedia(chatID: chatID, fileURL: mp4, kind: "video")
                     } else {
                         guard let data = try await selection.loadTransferable(type: Data.self) else {

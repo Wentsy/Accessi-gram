@@ -83,7 +83,7 @@ struct ImportedMovie: Transferable {
             SentTransferredFile(movie.url)
         } importing: { file in
             let target = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).appendingPathExtension("mov")
+                .appendingPathComponent(UUID().uuidString).appendingPathExtension(file.file.pathExtension.isEmpty ? "mov" : file.file.pathExtension)
             try FileManager.default.copyItem(at: file.file, to: target)
             return ImportedMovie(url: target)
         }

@@ -128,6 +128,9 @@ final class AccessibleConversationsController: UIViewController, UITableViewDele
         navigationItem.hidesSearchBarWhenScrolling = false
         definesPresentationContext = true
 
+        service.$pendingChatLink.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.consumeChatLink() }
+            .store(in: &subscriptions)
         configureToolbar()
         service.$chats.combineLatest(service.$searchResults)
             .receive(on: DispatchQueue.main)
@@ -146,6 +149,100 @@ final class AccessibleConversationsController: UIViewController, UITableViewDele
         updateStatus()
         refreshRows()
         if service.chats.isEmpty { service.loadChats() }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        consumeChatLink()
+    }
+
+    private func consumeChatLink() {
+        guard navigationController?.viewIfLoaded?.window != nil,
+              let url = service.pendingChatLink else { return }
+        service.pendingChatLink = nil
+        Task {
+            do {
+                let link = try await service.query("getInternalLinkType", ["link": url.absoluteString])
+                switch link.text("@type") {
+                case "internalLinkTypeChatInvite":
+                    let args: JSONObject = ["invite_link": link.text("invite_link")]
+                    let info = try await service.query("checkChatInviteLink", args)
+                    let id = info.number("chat_id")
+                    if id != 0, (try? await isCurrentMember(of: id)) == true {
+                        openLinkedChat(id)
+                    } else {
+                        confirmJoin(title: info.text("title"), approval: info.flag("creates_join_request"),
+                                    method: "joinChatByInviteLink", arguments: args, chatID: id)
+                    }
+                case "internalLinkTypePublicChat":
+                    let chat = try await service.query("searchPublicChat", ["username": link.text("chat_username")])
+                    let id = chat.number("id")
+                    let type = chat.object("type")
+                    if type.text("@type") == "chatTypeSupergroup" {
+                        let group = try await service.query("getSupergroup", ["supergroup_id": type.number("supergroup_id")])
+                        let status = group.object("status")
+                        if status.text("@type") == "chatMemberStatusLeft" ||
+                            (status.text("@type") == "chatMemberStatusRestricted" && !status.flag("is_member")) {
+                            confirmJoin(title: chat.text("title"), approval: group.flag("join_by_request"),
+                                        method: "joinChat", arguments: ["chat_id": id], chatID: id)
+                            return
+                        }
+                    }
+                    openLinkedChat(id)
+                default:
+                    openOtherLink(url)
+                }
+            } catch {
+                if url.scheme?.lowercased() == "tg" { service.errorMessage = error.localizedDescription }
+                else if error.localizedDescription == "Link is external" { openOtherLink(url) }
+                else { service.errorMessage = error.localizedDescription }
+            }
+        }
+    }
+
+    private func isCurrentMember(of chatID: Int64) async throws -> Bool {
+        let me = try await service.query("getMe", [:])
+        let sender: JSONObject = ["@type": "messageSenderUser", "user_id": me.number("id")]
+        let member = try await service.query("getChatMember", ["chat_id": chatID, "member_id": sender])
+        let status = member.object("status")
+        switch status.text("@type") {
+        case "chatMemberStatusAdministrator", "chatMemberStatusMember": return true
+        case "chatMemberStatusCreator", "chatMemberStatusRestricted": return status.flag("is_member")
+        default: return false
+        }
+    }
+
+    private func openOtherLink(_ url: URL) {
+        if url.scheme?.lowercased() == "tg" {
+            service.errorMessage = "Accessi Gram 尚未支援這種 Telegram 連結。"
+        } else { UIApplication.shared.open(url) }
+    }
+
+    private func confirmJoin(title: String, approval: Bool, method: String,
+                             arguments: JSONObject, chatID: Int64) {
+        let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        alert.addAction(UIAlertAction(title: approval ? "申請加入" : "加入", style: .default) { _ in
+            Task {
+                do {
+                    let result = try await self.service.query(method, arguments)
+                    self.openLinkedChat(method == "joinChat" ? chatID : result.number("id"))
+                } catch {
+                    self.service.errorMessage = error.localizedDescription == "INVITE_REQUEST_SENT"
+                        ? "已送出加入申請，等待管理員核准。" : error.localizedDescription
+                }
+            }
+        })
+        var presenter = navigationController?.visibleViewController
+        while let next = presenter?.presentedViewController { presenter = next }
+        presenter?.present(alert, animated: true)
+    }
+
+    private func openLinkedChat(_ id: Int64) {
+        guard let nav = navigationController else { return }
+        let open = { nav.pushViewController(UIHostingController(rootView: ChatScreen(chatID: id)), animated: true) }
+        if nav.presentedViewController != nil { nav.dismiss(animated: true, completion: open) }
+        else { open() }
     }
 
     private func configureToolbar() {

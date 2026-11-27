@@ -9,6 +9,9 @@ struct AccessiGramNativeApp: App {
             RootScreen()
                 .environmentObject(service)
                 .environment(\.locale, Locale(identifier: "zh_TW"))
+                .onOpenURL { url in
+                    if url.scheme?.lowercased() == "tg" { service.pendingChatLink = url }
+                }
                 .task {
                     service.start()
                 }

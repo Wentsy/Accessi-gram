@@ -79,6 +79,19 @@ final class TelegramService: ObservableObject {
     static let shared = TelegramService()
 
     @Published var authStage: AuthStage = .credentials
+    @Published var pendingChatLink: URL?
+
+    func openLink(_ url: URL) {
+        let host = url.host?.lowercased() ?? ""
+        if url.scheme?.lowercased() == "tg" ||
+            (["http", "https"].contains(url.scheme?.lowercased() ?? "") &&
+             (["t.me", "telegram.me", "telegram.dog"].contains(host) || host.hasSuffix(".t.me"))) {
+            pendingChatLink = url
+        } else {
+            UIApplication.shared.open(url)
+        }
+    }
+
     @Published var qrLink = ""
     @Published var errorMessage = ""
     @Published var chats: [TelegramChat] = []
@@ -174,6 +187,17 @@ final class TelegramService: ObservableObject {
         }
         let data = try! JSONSerialization.data(withJSONObject: payload)
         td_send(clientID, String(decoding: data, as: UTF8.self))
+    }
+
+    func query(_ method: String, _ arguments: JSONObject) async throws -> JSONObject {
+        let response = await withCheckedContinuation { continuation in
+            request(method, arguments) { continuation.resume(returning: $0) }
+        }
+        if response.text("@type") == "error" {
+            throw NSError(domain: "Telegram", code: Int(response.number("code")),
+                          userInfo: [NSLocalizedDescriptionKey: response.text("message")])
+        }
+        return response
     }
 
     func command(_ method: String, _ arguments: JSONObject = [:]) {
@@ -1076,7 +1100,7 @@ final class TelegramService: ObservableObject {
     func botAction(_ button: BotButton, message: TelegramMessage) {
         switch button.kind {
         case "inlineKeyboardButtonTypeUrl":
-            if let url = URL(string: button.value) { UIApplication.shared.open(url) }
+            if let url = URL(string: button.value) { openLink(url) }
         case "inlineKeyboardButtonTypeCallback":
             request("getCallbackQueryAnswer", [
                 "chat_id": message.chatID, "message_id": message.id,
@@ -1085,7 +1109,7 @@ final class TelegramService: ObservableObject {
                 if !response.text("text").isEmpty {
                     UIAccessibility.post(notification: .announcement, argument: response.text("text"))
                 }
-                if let url = URL(string: response.text("url")) { UIApplication.shared.open(url) }
+                if !response.text("url").isEmpty, let url = URL(string: response.text("url")) { self.openLink(url) }
             }
         default:
             if !button.title.isEmpty { sendText(chatID: message.chatID, text: button.title) }

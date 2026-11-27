@@ -20,6 +20,7 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - Sources
+      - Shared/BotVideo.swift
       - Resources/LaunchScreen.storyboard
     dependencies:
       - package: TDLibFramework
@@ -54,6 +55,7 @@ targets:
       - ShareExtension/ShareViewController.swift
       - ShareExtension/ShareLoginController.swift
       - ShareExtension/ExtensionTelegramSender.swift
+      - Shared/BotVideo.swift
       - Shared/ShareMailbox.swift
       - Shared/ShareSessionBootstrap.swift
     dependencies:
