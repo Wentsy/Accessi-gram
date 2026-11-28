@@ -2,7 +2,6 @@ import Foundation
 import Combine
 import Security
 import UIKit
-import AudioToolbox
 import TDLibFramework
 
 typealias TDCallback = (JSONObject) -> Void
@@ -125,6 +124,19 @@ final class TelegramService: ObservableObject {
     private var authorizedSince = Date.distantFuture
     private var alreadyVibrated = Set<String>()
     private var recentVibrationIDs: [String] = []
+    private let notificationTap = UIImpactFeedbackGenerator(style: .soft)
+    private var mutedVibrationChats = Set(UserDefaults.standard.stringArray(forKey: "mutedVibrationChats") ?? [])
+
+    func chatVibrationEnabled(_ chatID: Int64) -> Bool {
+        !mutedVibrationChats.contains(String(chatID))
+    }
+
+    func toggleChatVibration(_ chatID: Int64) {
+        let key = String(chatID)
+        if mutedVibrationChats.remove(key) == nil { mutedVibrationChats.insert(key) }
+        UserDefaults.standard.set(Array(mutedVibrationChats), forKey: "mutedVibrationChats")
+    }
+
     private var lastVibration = Date.distantPast
     private var foregroundObserver: NSObjectProtocol?
     private var reconciliationInProgress = Set<Int64>()
@@ -680,6 +692,7 @@ final class TelegramService: ObservableObject {
     // messages and outgoing sends intentionally never call this method.
     private func vibrateIfIncoming(_ message: JSONObject) {
         guard foregroundVibrationEnabled,
+              chatVibrationEnabled(message.number("chat_id")),
               UIApplication.shared.applicationState == .active,
               !message.flag("is_outgoing"),
               message.number("date") >= Int64(authorizedSince.timeIntervalSince1970) - 2
@@ -696,8 +709,7 @@ final class TelegramService: ObservableObject {
         let now = Date()
         guard now.timeIntervalSince(lastVibration) >= 0.7 else { return }
         lastVibration = now
-        // iPhone system vibration. Respect device/system haptic settings.
-        AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+        notificationTap.impactOccurred(intensity: 0.35)
     }
 
     func toggleForegroundVibration() {

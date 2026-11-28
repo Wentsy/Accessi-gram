@@ -52,6 +52,11 @@ final class AccessibleChatCell: UITableViewCell {
                 service.archiveChat(chatID: chat.id, value: !chat.isArchived)
                 return true
             },
+            UIAccessibilityCustomAction(name: service.chatVibrationEnabled(chat.id) ? "關閉此聊天室震動" : "開啟此聊天室震動") { [weak self] _ in
+                service.toggleChatVibration(chat.id)
+                self?.display(chat, service: service, onRemove: onRemove)
+                return true
+            },
             UIAccessibilityCustomAction(name: chat.removalTitle) { _ in
                 onRemove()
                 return true
