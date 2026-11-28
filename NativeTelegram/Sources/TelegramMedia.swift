@@ -48,6 +48,7 @@ final class VoiceRecorder: ObservableObject {
         lastDuration = max(1, Int(ceil(recorder?.currentTime ?? 0)))
         recorder?.stop()
         recorder = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         isRecording = false
         UIAccessibility.post(notification: .announcement, argument: "錄音已結束")
         return recordingURL
@@ -57,6 +58,7 @@ final class VoiceRecorder: ObservableObject {
         recorder?.stop()
         recorder?.deleteRecording()
         recorder = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         isRecording = false
         UIAccessibility.post(notification: .announcement, argument: "已取消錄音")
     }

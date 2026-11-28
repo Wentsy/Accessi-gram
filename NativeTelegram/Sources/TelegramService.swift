@@ -126,7 +126,7 @@ final class TelegramService: ObservableObject {
     private var alreadyVibrated = Set<String>()
     private var recentVibrationIDs: [String] = []
     private var visibleChatID: Int64?
-    private let notificationTap = UIImpactFeedbackGenerator(style: .rigid)
+    private let notificationTap = UIImpactFeedbackGenerator(style: .medium)
     private var mutedVibrationChats = Set(UserDefaults.standard.stringArray(forKey: "mutedVibrationChats") ?? [])
 
     func chatVibrationEnabled(_ chatID: Int64) -> Bool {
@@ -139,7 +139,8 @@ final class TelegramService: ObservableObject {
         UserDefaults.standard.set(Array(mutedVibrationChats), forKey: "mutedVibrationChats")
     }
 
-    private var lastVibration = Date.distantPast
+    private var lastChatTap = Date.distantPast
+    private var lastOtherChatVibration = Date.distantPast
     private var foregroundObserver: NSObjectProtocol?
     private var reconciliationInProgress = Set<Int64>()
     private var connectionWasInterrupted = false
@@ -549,6 +550,8 @@ final class TelegramService: ObservableObject {
 
     func open(_ id: Int64) {
         visibleChatID = id
+        lastChatTap = .distantPast
+        notificationTap.prepare()
         let model = thread(id)
         if !model.hasOpened {
             model.hasOpened = true
@@ -711,11 +714,14 @@ final class TelegramService: ObservableObject {
         }
 
         let now = Date()
-        guard now.timeIntervalSince(lastVibration) >= 0.7 else { return }
-        lastVibration = now
         if visibleChatID == message.number("chat_id") {
-            notificationTap.impactOccurred(intensity: 1.0)
+            guard now.timeIntervalSince(lastChatTap) >= 0.7 else { return }
+            lastChatTap = now
+            notificationTap.impactOccurred()
+            notificationTap.prepare()
         } else {
+            guard now.timeIntervalSince(lastOtherChatVibration) >= 0.7 else { return }
+            lastOtherChatVibration = now
             AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
         }
     }
