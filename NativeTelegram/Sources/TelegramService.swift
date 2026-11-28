@@ -3,6 +3,7 @@ import Combine
 import Security
 import UIKit
 import AudioToolbox
+import CoreHaptics
 import TDLibFramework
 
 typealias TDCallback = (JSONObject) -> Void
@@ -126,6 +127,7 @@ final class TelegramService: ObservableObject {
     private var alreadyVibrated = Set<String>()
     private var recentVibrationIDs: [String] = []
     private var visibleChatID: Int64?
+    private var tapEngine: CHHapticEngine?
     private let notificationTap = UIImpactFeedbackGenerator(style: .medium)
     private var mutedVibrationChats = Set(UserDefaults.standard.stringArray(forKey: "mutedVibrationChats") ?? [])
 
@@ -641,6 +643,13 @@ final class TelegramService: ObservableObject {
                     TelegramMessage($0, users: self.users, chats: self.chatsByID)
                 })
                 if before == 0 && model.hasOpened {
+                    if previousNewest != 0, self.visibleChatID == id,
+                       let recent = raw.first(where: {
+                           $0.number("id") > previousNewest && !$0.flag("is_outgoing") &&
+                           $0.number("date") >= Int64(Date().timeIntervalSince1970) - 5
+                       }) {
+                        self.vibrateIfIncoming(recent)
+                    }
                     self.markChatRead(id)
                 }
                 let reachedExisting = previousNewest == 0 ||
@@ -717,8 +726,7 @@ final class TelegramService: ObservableObject {
         if visibleChatID == message.number("chat_id") {
             guard now.timeIntervalSince(lastChatTap) >= 0.7 else { return }
             lastChatTap = now
-            notificationTap.impactOccurred()
-            notificationTap.prepare()
+            playChatTap()
         } else {
             guard now.timeIntervalSince(lastOtherChatVibration) >= 0.7 else { return }
             lastOtherChatVibration = now
@@ -726,8 +734,35 @@ final class TelegramService: ObservableObject {
         }
     }
 
+    private func playChatTap() {
+        if CHHapticEngine.capabilitiesForHardware().supportsHaptics {
+            do {
+                if tapEngine == nil {
+                    let engine = try CHHapticEngine()
+                    engine.playsHapticsOnly = true
+                    engine.isAutoShutdownEnabled = true
+                    tapEngine = engine
+                }
+                if let engine = tapEngine {
+                    try engine.start()
+                    let event = CHHapticEvent(eventType: .hapticTransient, parameters: [
+                        CHHapticEventParameter(parameterID: .hapticIntensity, value: 1),
+                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.85)
+                    ], relativeTime: 0)
+                    let pattern = try CHHapticPattern(events: [event], parameters: [])
+                    try engine.makePlayer(with: pattern).start(atTime: CHHapticTimeImmediate)
+                    return
+                }
+            } catch {
+                tapEngine = nil
+            }
+        }
+        notificationTap.impactOccurred()
+    }
+
     func toggleForegroundVibration() {
         foregroundVibrationEnabled.toggle()
+        if foregroundVibrationEnabled { playChatTap() }
     }
 
     private func receive(_ raw: JSONObject) {
