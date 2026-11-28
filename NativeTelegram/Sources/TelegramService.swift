@@ -126,7 +126,7 @@ final class TelegramService: ObservableObject {
     private var alreadyVibrated = Set<String>()
     private var recentVibrationIDs: [String] = []
     private var visibleChatID: Int64?
-    private let notificationTap = UIImpactFeedbackGenerator(style: .soft)
+    private let notificationTap = UIImpactFeedbackGenerator(style: .rigid)
     private var mutedVibrationChats = Set(UserDefaults.standard.stringArray(forKey: "mutedVibrationChats") ?? [])
 
     func chatVibrationEnabled(_ chatID: Int64) -> Bool {
@@ -714,7 +714,7 @@ final class TelegramService: ObservableObject {
         guard now.timeIntervalSince(lastVibration) >= 0.7 else { return }
         lastVibration = now
         if visibleChatID == message.number("chat_id") {
-            notificationTap.impactOccurred(intensity: 0.35)
+            notificationTap.impactOccurred(intensity: 1.0)
         } else {
             AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
         }
