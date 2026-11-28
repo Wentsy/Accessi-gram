@@ -2,6 +2,7 @@ import Foundation
 import Combine
 import Security
 import UIKit
+import AudioToolbox
 import TDLibFramework
 
 typealias TDCallback = (JSONObject) -> Void
@@ -124,6 +125,7 @@ final class TelegramService: ObservableObject {
     private var authorizedSince = Date.distantFuture
     private var alreadyVibrated = Set<String>()
     private var recentVibrationIDs: [String] = []
+    private var visibleChatID: Int64?
     private let notificationTap = UIImpactFeedbackGenerator(style: .soft)
     private var mutedVibrationChats = Set(UserDefaults.standard.stringArray(forKey: "mutedVibrationChats") ?? [])
 
@@ -546,6 +548,7 @@ final class TelegramService: ObservableObject {
     }
 
     func open(_ id: Int64) {
+        visibleChatID = id
         let model = thread(id)
         if !model.hasOpened {
             model.hasOpened = true
@@ -561,6 +564,7 @@ final class TelegramService: ObservableObject {
     }
 
     func close(_ id: Int64) {
+        if visibleChatID == id { visibleChatID = nil }
         let model = thread(id)
         if model.hasOpened {
             markChatRead(id)
@@ -709,7 +713,11 @@ final class TelegramService: ObservableObject {
         let now = Date()
         guard now.timeIntervalSince(lastVibration) >= 0.7 else { return }
         lastVibration = now
-        notificationTap.impactOccurred(intensity: 0.35)
+        if visibleChatID == message.number("chat_id") {
+            notificationTap.impactOccurred(intensity: 0.35)
+        } else {
+            AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+        }
     }
 
     func toggleForegroundVibration() {
