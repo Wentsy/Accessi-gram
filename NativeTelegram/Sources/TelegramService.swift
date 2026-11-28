@@ -1076,9 +1076,7 @@ final class TelegramService: ObservableObject {
             if result.text("@type") == "error" {
                 self?.errorMessage = "刪除對話失敗：" + result.text("message")
             } else {
-                self?.chatsByID.removeValue(forKey: chatID)
-                self?.threads.removeValue(forKey: chatID)
-                self?.publishChats()
+                self?.removeLocalConversation(chatID)
             }
         }
     }
@@ -1090,8 +1088,15 @@ final class TelegramService: ObservableObject {
                 self.errorMessage = "離開群組或頻道失敗：" + result.text("message")
                 return
             }
-            self.deleteChat(chatID: chatID, forEveryone: false)
+            self.removeLocalConversation(chatID)
         }
+    }
+
+    private func removeLocalConversation(_ chatID: Int64) {
+        chatsByID.removeValue(forKey: chatID)
+        threads.removeValue(forKey: chatID)
+        searchResults.removeAll { $0.id == chatID }
+        publishChats()
     }
 
     func search(_ query: String) {
