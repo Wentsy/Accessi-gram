@@ -3,6 +3,7 @@ import Combine
 import Security
 import UIKit
 import AudioToolbox
+import CoreHaptics
 import TDLibFramework
 
 typealias TDCallback = (JSONObject) -> Void
@@ -125,7 +126,23 @@ final class TelegramService: ObservableObject {
     private var authorizedSince = Date.distantFuture
     private var alreadyVibrated = Set<String>()
     private var recentVibrationIDs: [String] = []
-    private var lastVibration = Date.distantPast
+    private var visibleChatID: Int64?
+    private var tapEngine: CHHapticEngine?
+    private let notificationTap = UIImpactFeedbackGenerator(style: .medium)
+    private var mutedVibrationChats = Set(UserDefaults.standard.stringArray(forKey: "mutedVibrationChats") ?? [])
+
+    func chatVibrationEnabled(_ chatID: Int64) -> Bool {
+        !mutedVibrationChats.contains(String(chatID))
+    }
+
+    func toggleChatVibration(_ chatID: Int64) {
+        let key = String(chatID)
+        if mutedVibrationChats.remove(key) == nil { mutedVibrationChats.insert(key) }
+        UserDefaults.standard.set(Array(mutedVibrationChats), forKey: "mutedVibrationChats")
+    }
+
+    private var lastChatTap = Date.distantPast
+    private var lastOtherChatVibration = Date.distantPast
     private var foregroundObserver: NSObjectProtocol?
     private var reconciliationInProgress = Set<Int64>()
     private var connectionWasInterrupted = false
@@ -534,6 +551,9 @@ final class TelegramService: ObservableObject {
     }
 
     func open(_ id: Int64) {
+        visibleChatID = id
+        lastChatTap = .distantPast
+        notificationTap.prepare()
         let model = thread(id)
         if !model.hasOpened {
             model.hasOpened = true
@@ -549,6 +569,7 @@ final class TelegramService: ObservableObject {
     }
 
     func close(_ id: Int64) {
+        if visibleChatID == id { visibleChatID = nil }
         let model = thread(id)
         if model.hasOpened {
             markChatRead(id)
@@ -622,6 +643,13 @@ final class TelegramService: ObservableObject {
                     TelegramMessage($0, users: self.users, chats: self.chatsByID)
                 })
                 if before == 0 && model.hasOpened {
+                    if previousNewest != 0, self.visibleChatID == id,
+                       let recent = raw.first(where: {
+                           $0.number("id") > previousNewest && !$0.flag("is_outgoing") &&
+                           $0.number("date") >= Int64(Date().timeIntervalSince1970) - 5
+                       }) {
+                        self.vibrateIfIncoming(recent)
+                    }
                     self.markChatRead(id)
                 }
                 let reachedExisting = previousNewest == 0 ||
@@ -680,6 +708,7 @@ final class TelegramService: ObservableObject {
     // messages and outgoing sends intentionally never call this method.
     private func vibrateIfIncoming(_ message: JSONObject) {
         guard foregroundVibrationEnabled,
+              chatVibrationEnabled(message.number("chat_id")),
               UIApplication.shared.applicationState == .active,
               !message.flag("is_outgoing"),
               message.number("date") >= Int64(authorizedSince.timeIntervalSince1970) - 2
@@ -694,14 +723,46 @@ final class TelegramService: ObservableObject {
         }
 
         let now = Date()
-        guard now.timeIntervalSince(lastVibration) >= 0.7 else { return }
-        lastVibration = now
-        // iPhone system vibration. Respect device/system haptic settings.
-        AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+        if visibleChatID == message.number("chat_id") {
+            guard now.timeIntervalSince(lastChatTap) >= 0.7 else { return }
+            lastChatTap = now
+            playChatTap()
+        } else {
+            guard now.timeIntervalSince(lastOtherChatVibration) >= 0.7 else { return }
+            lastOtherChatVibration = now
+            AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+        }
+    }
+
+    private func playChatTap() {
+        if CHHapticEngine.capabilitiesForHardware().supportsHaptics {
+            do {
+                if tapEngine == nil {
+                    let engine = try CHHapticEngine()
+                    engine.playsHapticsOnly = true
+                    engine.isAutoShutdownEnabled = true
+                    tapEngine = engine
+                }
+                if let engine = tapEngine {
+                    try engine.start()
+                    let event = CHHapticEvent(eventType: .hapticTransient, parameters: [
+                        CHHapticEventParameter(parameterID: .hapticIntensity, value: 1),
+                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.85)
+                    ], relativeTime: 0)
+                    let pattern = try CHHapticPattern(events: [event], parameters: [])
+                    try engine.makePlayer(with: pattern).start(atTime: CHHapticTimeImmediate)
+                    return
+                }
+            } catch {
+                tapEngine = nil
+            }
+        }
+        notificationTap.impactOccurred()
     }
 
     func toggleForegroundVibration() {
         foregroundVibrationEnabled.toggle()
+        if foregroundVibrationEnabled { playChatTap() }
     }
 
     private func receive(_ raw: JSONObject) {
@@ -1076,9 +1137,7 @@ final class TelegramService: ObservableObject {
             if result.text("@type") == "error" {
                 self?.errorMessage = "刪除對話失敗：" + result.text("message")
             } else {
-                self?.chatsByID.removeValue(forKey: chatID)
-                self?.threads.removeValue(forKey: chatID)
-                self?.publishChats()
+                self?.removeLocalConversation(chatID)
             }
         }
     }
@@ -1090,8 +1149,15 @@ final class TelegramService: ObservableObject {
                 self.errorMessage = "離開群組或頻道失敗：" + result.text("message")
                 return
             }
-            self.deleteChat(chatID: chatID, forEveryone: false)
+            self.removeLocalConversation(chatID)
         }
+    }
+
+    private func removeLocalConversation(_ chatID: Int64) {
+        chatsByID.removeValue(forKey: chatID)
+        threads.removeValue(forKey: chatID)
+        searchResults.removeAll { $0.id == chatID }
+        publishChats()
     }
 
     func search(_ query: String) {
