@@ -854,7 +854,7 @@ final class TelegramService: ObservableObject {
                 "has_spoiler": false
             ]
         case "video":
-            payload = BotVideo.message(path: path, caption: text, duration: duration)
+            payload = VideoMessage.content(path: path, caption: text, duration: duration)
         case "voice":
             payload = [
                 "@type": "inputMessageVoiceNote",
@@ -991,12 +991,6 @@ final class TelegramService: ObservableObject {
                  completion: @escaping (Bool, String) -> Void) {
         Task {
             do {
-                if message.isVideoAttachment,
-                   try await BotVideo.isBot(chatID: targetID, query: query),
-                   try await sendResizedForwardIfNeeded(message, to: targetID) {
-                    completion(true, "")
-                    return
-                }
                 let result = try await query("forwardMessages", [
                     "chat_id": targetID, "from_chat_id": message.chatID,
                     "message_ids": [message.id], "send_copy": false, "remove_caption": false
@@ -1011,41 +1005,6 @@ final class TelegramService: ObservableObject {
                 completion(false, error.localizedDescription)
             }
         }
-    }
-
-    private func sendResizedForwardIfNeeded(_ message: TelegramMessage, to target: Int64) async throws -> Bool {
-        let file = try await query("getFile", ["file_id": message.fileID])
-        if file.number("size") > 0 && file.number("size") <= BotVideo.limit { return false }
-        let source: JSONObject = ["chat_id": message.chatID, "message_id": message.id]
-        let properties = try await query("getMessageProperties", source)
-        guard properties.flag("can_be_forwarded"), properties.flag("can_be_saved") else {
-            throw NSError(domain: "Telegram", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: "原訊息限制轉寄或儲存，無法壓縮後轉寄。"
-            ])
-        }
-        let original = try await query("getMessage", source)
-        let fileResult = try await query("downloadFile", [
-            "file_id": message.fileID, "priority": 16, "offset": 0, "limit": 0, "synchronous": true
-        ])
-        let local = fileResult.object("local")
-        guard local.flag("is_downloading_completed") else {
-            throw NSError(domain: "Telegram", code: 1, userInfo: [NSLocalizedDescriptionKey: "原始影片尚未下載完成。"])
-        }
-        let url = URL(fileURLWithPath: local.text("path"))
-        if try BotVideo.size(url) <= BotVideo.limit { return false }
-        let resized = try await BotVideo.prepare(url)
-        let content = original.object("content")
-        let caption = content["caption"] as? JSONObject ?? ["@type": "formattedText", "text": "", "entities": []]
-        let payload = BotVideo.message(path: resized.path, caption: caption,
-                                       spoiler: content.flag("has_spoiler"), captionAbove: content.flag("show_caption_above_media"))
-        do {
-            let sent = try await query("sendMessage", ["chat_id": target, "input_message_content": payload])
-            trackCopy(resized, response: sent)
-        } catch {
-            try? FileManager.default.removeItem(at: resized)
-            throw error
-        }
-        return true
     }
 
     /// Search the actual chat history, not just the currently displayed page.

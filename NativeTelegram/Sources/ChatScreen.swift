@@ -100,17 +100,7 @@ struct ChatScreen: View {
                         for url in urls {
                             do {
                                 let local = try await AttachmentPreparation.copyFromFiles(url)
-                                var uploadsLocal = false
-                                defer { if !uploadsLocal { try? FileManager.default.removeItem(at: local) } }
-                                if UTType(filenameExtension: local.pathExtension)?.conforms(to: .movie) == true,
-                                   try await BotVideo.isBot(chatID: chatID, query: service.query) {
-                                    let video = try await BotVideo.prepare(local)
-                                    uploadsLocal = video == local
-                                    service.sendMedia(chatID: chatID, fileURL: video, kind: "video")
-                                } else {
-                                    uploadsLocal = true
-                                    service.sendMedia(chatID: chatID, fileURL: local, kind: "document")
-                                }
+                                service.sendMedia(chatID: chatID, fileURL: local, kind: "document")
                                 UIAccessibility.post(notification: .announcement,
                                                      argument: "正在傳送 \(url.lastPathComponent)")
                             } catch {
@@ -140,16 +130,8 @@ struct ChatScreen: View {
                         guard let movie = try await selection.loadTransferable(type: ImportedMovie.self) else {
                             throw AttachmentPreparation.Failure.unreadableFile
                         }
-                        var uploadsOriginal = false
-                        defer { if !uploadsOriginal { try? FileManager.default.removeItem(at: movie.url) } }
-                        let bot = try await BotVideo.isBot(chatID: chatID, query: service.query)
-                        let mp4: URL
-                        if bot {
-                            mp4 = try await BotVideo.prepare(movie.url)
-                        } else {
-                            mp4 = try await AttachmentPreparation.videoForTelegram(movie.url)
-                        }
-                        uploadsOriginal = mp4 == movie.url
+                        defer { try? FileManager.default.removeItem(at: movie.url) }
+                        let mp4 = try await AttachmentPreparation.videoForTelegram(movie.url)
                         service.sendMedia(chatID: chatID, fileURL: mp4, kind: "video")
                     } else {
                         guard let data = try await selection.loadTransferable(type: Data.self) else {

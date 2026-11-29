@@ -20,7 +20,7 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - Sources
-      - Shared/BotVideo.swift
+      - Shared/VideoMessage.swift
       - Shared/MediaCache.swift
       - Resources/LaunchScreen.storyboard
     dependencies:
@@ -56,7 +56,7 @@ targets:
       - ShareExtension/ShareViewController.swift
       - ShareExtension/ShareLoginController.swift
       - ShareExtension/ExtensionTelegramSender.swift
-      - Shared/BotVideo.swift
+      - Shared/VideoMessage.swift
       - Shared/MediaCache.swift
       - Shared/ShareMailbox.swift
       - Shared/ShareSessionBootstrap.swift
