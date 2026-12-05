@@ -52,7 +52,7 @@ final class AccessibleHelpController: UITableViewController {
         ]),
         ("通知與分享", [
             Topic(title: "背景推播",
-                  explanation: "這個版本會向 Telegram 註冊 APNs 裝置 token，並由 TDLib 處理背景推播。要收到關閉 App 時的通知，簽署時需保留 Push Notifications 與 aps-environment 權限；App 開啟期間仍會透過設定中的新訊息震動提醒。"),
+                  explanation: "設定的 iOS 系統通知會分別讀出 iOS 權限、Apple 裝置註冊和 Telegram 註冊結果。註冊成功後仍需要實際測試送達。測背景推播請先回主畫面或鎖屏，不要從 App 切換器滑掉。App 開啟時的新訊息震動照常使用。"),
             Topic(title: "前景震動",
                   explanation: "正在閱讀的聊天室收到新訊息會短促地震一下，其他聊天室的訊息使用正常震動。回到聊天列表後，各聊天室都使用正常震動。設定裡的開關控制全部聊天室。在聊天列表對個別聊天室上下滑，選「關閉此聊天室震動」或「開啟此聊天室震動」，再點兩下。重新打開總開關後，會沿用各聊天室的選擇。"),
             Topic(title: "從其他 App 分享",

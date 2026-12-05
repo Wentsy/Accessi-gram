@@ -432,6 +432,7 @@ final class AccessibleSettingCell: UITableViewCell {
 final class AccessibleSettingsController: UITableViewController {
     private let service: TelegramService
     private var subscriptions = Set<AnyCancellable>()
+    private var lockScreenTestStatus = "點兩下排程，鎖屏後檢查系統通知與聲音"
 
     init(service: TelegramService) {
         self.service = service
@@ -459,20 +460,24 @@ final class AccessibleSettingsController: UITableViewController {
                 }
             }
             .store(in: &subscriptions)
-        service.$systemNotificationStatus.receive(on: DispatchQueue.main)
-            .sink { [weak self] status in
+        service.$pushDiagnostics.receive(on: DispatchQueue.main)
+            .sink { [weak self] diagnostics in
                 let path = IndexPath(row: 0, section: 0)
                 if let cell = self?.tableView.cellForRow(at: path) as? AccessibleSettingCell {
-                    cell.display(title: "iOS 系統通知", detail: status + "，點兩下開啟權限或調整通知", button: true)
+                    self?.displayNotificationSetting(cell, diagnostics: diagnostics)
                 }
             }
             .store(in: &subscriptions)
     }
 
+    private func displayNotificationSetting(_ cell: AccessibleSettingCell, diagnostics: PushNotificationDiagnostics) {
+        cell.display(title: "iOS 系統通知", detail: diagnostics.spoken + "。點兩下檢查推播或調整通知權限", button: true)
+    }
+
     override func numberOfSections(in tableView: UITableView) -> Int { 4 }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        section == 0 ? 2 : 1
+        section == 0 ? 3 : 1
     }
 
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
@@ -484,7 +489,9 @@ final class AccessibleSettingsController: UITableViewController {
         switch path.section {
         case 0:
             if path.row == 0 {
-                cell.display(title: "iOS 系統通知", detail: service.systemNotificationStatus + "，點兩下開啟權限或調整通知", button: true)
+                displayNotificationSetting(cell, diagnostics: service.pushDiagnostics)
+            } else if path.row == 2 {
+                cell.display(title: "本機鎖屏通知測試", detail: lockScreenTestStatus, button: true)
             } else {
                 cell.display(title: "App 開啟時新訊息震動",
                              detail: service.foregroundVibrationEnabled ? "已開啟，點兩下關閉" : "已關閉，點兩下開啟",
@@ -506,7 +513,19 @@ final class AccessibleSettingsController: UITableViewController {
         switch path.section {
         case 0:
             if path.row == 0 {
-                SystemNotificationManager.shared.requestPermission()
+                SystemNotificationManager.refreshAuthorizationStatus(interactive: true)
+                return
+            }
+            if path.row == 2 {
+                Task { [weak self] in
+                    let result = await SystemNotificationManager.scheduleLockScreenTest()
+                    guard let self else { return }
+                    self.lockScreenTestStatus = result
+                    if let cell = self.tableView.cellForRow(at: path) as? AccessibleSettingCell {
+                        cell.display(title: "本機鎖屏通知測試", detail: result, button: true)
+                    }
+                    UIAccessibility.post(notification: .announcement, argument: result)
+                }
                 return
             }
             service.toggleForegroundVibration()
