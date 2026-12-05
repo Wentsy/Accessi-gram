@@ -34,7 +34,7 @@
 
 ### 小白簽必要的打包方式
 
-- **不要啟用 App Groups，也不需要 Push Notifications、APNs、背景推播伺服器**。已移除兩份舊 `.entitlements` 檔；project.yml 不再設定 `CODE_SIGN_ENTITLEMENTS`。
+- **不要啟用 App Groups**，主 App 的 `Resources/App.entitlements` 僅保留 APNs 所需的 `aps-environment`；簽署工具需將 Push Notifications 能力套用到 `org.accessigram.native`。Share Extension 仍不使用 App Groups。
 - 必須保留主 App 內嵌的 `PlugIns/AccessiGramShareExtension.appex`，並分別簽署延伸功能與主程式，使 iOS 系統分享表單能顯示「Accessi Gram 分享」。
 - 分享 target Bundle ID 為 `org.accessigram.native.share`，依小白簽憑證可簽署的識別碼實際調整，確保 extension 的 `NSExtension` 信息不被簽名工具刪除。
 - 主 App 既有 Bundle ID、TDLib 資料不能因新增 extension 而改動。Extension 與 App 分開有各自的授權狀態，這是預期行為。

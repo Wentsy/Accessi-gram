@@ -39,9 +39,9 @@ bash scripts/build.sh
 - 鍵盤焦點：傳送文字後保留鍵盤；旁白切回聊天訊息時收起；開始錄音前亦先收起。
 - 語音：收到 Telegram OGG/Opus 語音後使用 opusfile 解碼，原生 UIKit 播放器可自動播放、暫停、調整進度與速度。一般檔案改用 Quick Look 預覽或 iOS 系統分享。
 - 互動選單：聊天訊息操作、機器人按鈕、表情回應及編輯改成 iOS 原生 UIKit 系統動作選單，避免 VoiceOver 打開後整頁空白。
-- 背景推播：已依使用者指示整組取消，無需伺服器、APNs、額外推播簽署。**保留 App 開啟期間新訊息震動提醒**。
+- 背景推播：主 App 已恢復 APNs token 註冊、TDLib `registerDevice` 與 `processPushNotification`。簽署時需保留 `aps-environment`／Push Notifications；App 開啟期間的新訊息震動仍然保留。
 - 跨 App 分享：使用獨立 TDLib Share Extension，不需要 App Groups。首次在分享視窗另外登入 Telegram 一次，之後沿用分享端登入；直接選最近聊天、輸入說明、上傳媒體，收到 Telegram 成功回報才結束。大型附件仍受 iOS 分享程序執行時間限制。
-- 小白簽：主 App 不需 App Groups 或 Push Notifications 權限，但 IPA 必須內含並正確簽署 Share Extension 的 .appex。主 App 原 Bundle ID、Keychain、TDLib 資料庫不變，直接覆蓋安裝。
+- 小白簽：主 App 不使用 App Groups；主 App 需要由簽署工具保留 Push Notifications 權限。IPA 必須內含並正確簽署 Share Extension 的 .appex。主 App 原 Bundle ID、Keychain、TDLib 資料庫不變，直接覆蓋安裝。
 
 **給 OC 的細節與簽署流程：** [docs/OC_HANDOFF.md](docs/OC_HANDOFF.md)。本輪更動已提交，但未在本環境使用 Xcode／iPhone 編譯實測，請由 OC 以相同 Bundle ID、Keychain 與 TDLib 路徑接手打包。
 
