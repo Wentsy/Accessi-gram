@@ -1,7 +1,7 @@
 # Accessi gram
 
-以使用者提供的 Turrit 1.5.5（10387）IPA 為基礎的 VoiceOver 補丁。
-目前為 **0.2.5**。
+以使用者提供的 Reza 13.2 IPA 為基礎的 VoiceOver 補丁。
+目前為 **0.3.0-reza**，先作實機驗證版，不合併到 `main`。
 
 ## 這版實作
 
@@ -20,11 +20,11 @@ macOS + Xcode：
 
 ```sh
 bash scripts/build.sh
-python3 scripts/package.py Turrit_1.5.5_78c.ipa build/AccessiGram.dylib Accessi-gram-0.2.5-unsigned.ipa
+python3 scripts/package.py Reza_13.2.ipa build/AccessiGram.dylib Accessi-gram-reza-0.3.0-unsigned.ipa
 ```
 
 也可至 Actions 的 **Build Accessi gram** 下載已編譯補丁。
-打包器只接受此次提供的原始 IPA（SHA-256 見 `docs/BASELINE.md`），會同步注入主程式和分享 extension。
+打包器支援 Reza 的主程式／分享 extension，也保留舊 Turrit 格式相容路徑；Reza 不要求固定 SHA-256，會同步注入主程式和分享 extension。
 產物尚未簽名，需要原本使用的 iOS 簽名流程對主程式、frameworks、動態庫與 extensions 重新簽名。保留原 bundle identifiers/app groups 的對應；只更改桌面名稱，不能直接使用 ZIP 內已失效的舊簽章安裝。
 
 原始 IPA 與其中的第三方套件不存入 Git 原始碼歷史。此 repo 包含本專案新增的補丁、打包器、編譯流程與交接資料。

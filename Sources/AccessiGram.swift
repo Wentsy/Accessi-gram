@@ -170,8 +170,13 @@ private func invoke(_ object: NSObject, _ fieldName: String) -> Bool {
     return false
 }
 private func installButtons() {
-    installButton("_TtC17NavigationBarImplP33_2ABB6CC4B7F241513FE7442B3C027B4224NavigationButtonItemNode", action: { invoke($0, "pressed") })
-    for name in ["_TtC14PeerInfoScreen30PeerInfoHeaderNavigationButton", "_TtC19PeerNameColorScreen30PeerInfoHeaderNavigationButton", "_TtC12StatisticsUI30PeerInfoHeaderNavigationButton", "_TtCC23ChatListHeaderComponent25NavigationButtonComponent4View"] {
+    // Reza's current build uses NavigationBarComponent; keep the older
+    // NavigationBarImpl hooks out of this target so they do not silently
+    // shadow a different version's private Swift type.
+    installButton("_TtCC22NavigationBarComponent25NavigationButtonComponent4View", action: { object in
+        object.perform(NSSelectorFromString("pressed")); return true
+    })
+    for name in ["_TtC19PeerNameColorScreen30PeerInfoHeaderNavigationButton", "_TtC12StatisticsUI30PeerInfoHeaderNavigationButton"] {
         installButton(name, action: { object in
             object.perform(NSSelectorFromString("pressed")); return true
         }, label: { text(field($0, "textNode")) ?? text(field($0, "textView")) })
@@ -376,7 +381,6 @@ private func enumCase(_ value: Any?) -> String {
 private func installNavigationControls() {
     for (name, label) in [
         ("_TtCC19BackButtonComponent19BackButtonComponent4View", "返回"),
-        ("_TtCC23ChatListHeaderComponent23ChatListHeaderComponentP33_B8406A80C8FCC8C73D5F3E2E5FB1D7EA14BackButtonView", "返回"),
         ("_TtC10CallScreen14BackButtonView", "返回"),
         ("_TtC10CallScreen15CloseButtonView", "關閉"),
         ("_TtCC30ReactionListContextMenuContent30ReactionListContextMenuContentP33_2EA3F147AC869BE7D75C4A094FF8DBD814BackButtonNode", "返回"),
@@ -390,29 +394,6 @@ private func installNavigationControls() {
     installButton("_TtC21ContextControllerImpl42ContextControllerActionsListActionItemNode", action: { send($0, "pressed") },
                   label: { text(field($0, "titleLabelNode")) ?? (field($0, "balancedTitleLabel") as? UILabel)?.text })
 
-    target("_TtC17NavigationBarImpl17NavigationBarImpl") { cls in
-        let sel = NSSelectorFromString("accessibilityElements")
-        let original = unsafeBitCast(method_getImplementation(class_getInstanceMethod(cls, sel)!), to: (@convention(c) (NSObject, Selector) -> NSArray?).self)
-        let getter: @convention(block) (NSObject) -> NSArray? = { bar in
-            let existing = original(bar, sel)
-            guard UIAccessibility.isVoiceOverRunning, let view = nodeView(bar),
-                  let button = viewField(bar, "backButtonNodeImpl"), visible(button, in: view),
-                  !button.bounds.isEmpty, field(bar, "backPressed") is () -> Void else { return existing }
-            let element = navElement(view, button: button, label: "返回") { [weak bar] in
-                guard let bar else { return false }
-                return invoke(bar, "backPressed")
-            }
-            // Prefer the real button's frame over the adjacent title and transition snapshots.
-            let remaining = (existing as? [Any] ?? []).filter {
-                guard let object = $0 as? NSObject else { return true }
-                if object === button || object === objectField(bar, "backButtonNodeImpl") { return false }
-                if let item = nodeView(object), item.isDescendant(of: button) { return false }
-                return true
-            }
-            return ([element] as [Any] + remaining) as NSArray
-        }
-        replace(cls, "accessibilityElements", getter, "@@:")
-    }
 }
 
 private var navElementKey: UInt8 = 0
