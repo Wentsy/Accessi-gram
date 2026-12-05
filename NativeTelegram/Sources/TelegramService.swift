@@ -2,6 +2,7 @@ import Foundation
 import Combine
 import Security
 import UIKit
+import UserNotifications
 import AudioToolbox
 import CoreHaptics
 import TDLibFramework
@@ -287,6 +288,7 @@ final class TelegramService: ObservableObject {
         case "updateNewMessage":
             let message = json.object("message")
             receive(message)
+            postBackgroundNotification(for: message)
             if thread(message.number("chat_id")).hasOpened && !message.flag("is_outgoing") {
                 markChatRead(message.number("chat_id"), through: message.number("id"))
             }
@@ -817,6 +819,34 @@ final class TelegramService: ObservableObject {
         loadSender(raw)
         let message = TelegramMessage(raw, users: users, chats: chatsByID)
         thread(message.chatID).merge([message])
+    }
+
+    /// TDLib processes Telegram's background payload, but it does not present
+    /// an iOS banner for this native client. Create the visible notification
+    /// after the update arrives while the app is backgrounded or suspended.
+    private func postBackgroundNotification(for raw: JSONObject) {
+        guard UIApplication.shared.applicationState != .active,
+              !raw.flag("is_outgoing") else { return }
+
+        let chatID = raw.number("chat_id")
+        let chatTitle = chatsByID[chatID]?.title ?? "Telegram"
+        let content = raw.object("content")
+        var body = content.object("text").text("text")
+        if body.isEmpty {
+            body = content.text("@type").replacingOccurrences(of: "message", with: "")
+        }
+        if body.isEmpty { body = "收到一則新訊息" }
+
+        let notification = UNMutableNotificationContent()
+        notification.title = chatTitle
+        notification.body = body
+        notification.sound = .default
+        notification.badge = NSNumber(value: max(1, chatsByID[chatID]?.unreadCount ?? 1))
+        notification.userInfo = ["chat_id": chatID, "message_id": raw.number("id")]
+        let identifier = "accessigram-\(chatID)-\(raw.number("id"))"
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: identifier, content: notification, trigger: nil)
+        )
     }
 
     func sendText(chatID: Int64, text: String, replyID: Int64 = 0) {

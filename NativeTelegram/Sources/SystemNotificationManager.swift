@@ -61,8 +61,7 @@ final class SystemNotificationManager: NSObject, UIApplicationDelegate, UNUserNo
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        // Foreground messages already use the app's vibration path.
-        []
+        [.banner, .sound, .badge]
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
