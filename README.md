@@ -5,6 +5,8 @@
 
 ## 這版實作
 
+- 推播：恢復原本的 APNs token 註冊與 TDLib `registerDevice`／`processPushNotification` 流程。小白簽時須由簽署工具保留 `Push Notifications`（`aps-environment`）能力；APNs 伺服器端仍須能把 Telegram 推播送到這個 App 的 token。
+
 - 全域返回與關閉：補上 Telegram 自訂導覽控制項、全螢幕媒體、瀏覽器、分享與彈窗的按鈕語意及雙指 Z 字處理。
 - 底部焦點：依畫面座標排除底部標籤和聊天輸入列後方的列表項目。
 - 聊天翻頁：依照 [Accessibilibili 評論區](https://github.com/Wentsy/Accessibilibili/blob/374eb10/ios/Runner/SceneDelegate.swift) 的模式串接相鄰訊息，透過原生聊天列表顯示下一則與載入歷史。只有完成旁白翻頁時發出捲動完成通知。

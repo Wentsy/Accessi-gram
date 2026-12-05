@@ -459,12 +459,20 @@ final class AccessibleSettingsController: UITableViewController {
                 }
             }
             .store(in: &subscriptions)
+        service.$systemNotificationStatus.receive(on: DispatchQueue.main)
+            .sink { [weak self] status in
+                let path = IndexPath(row: 0, section: 0)
+                if let cell = self?.tableView.cellForRow(at: path) as? AccessibleSettingCell {
+                    cell.display(title: "iOS 系統通知", detail: status + "，點兩下開啟權限或調整通知", button: true)
+                }
+            }
+            .store(in: &subscriptions)
     }
 
     override func numberOfSections(in tableView: UITableView) -> Int { 4 }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        1
+        section == 0 ? 2 : 1
     }
 
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
@@ -475,9 +483,13 @@ final class AccessibleSettingsController: UITableViewController {
         let cell = tableView.dequeueReusableCell(withIdentifier: "setting", for: path) as! AccessibleSettingCell
         switch path.section {
         case 0:
-            cell.display(title: "App 開啟時新訊息震動",
-                         detail: service.foregroundVibrationEnabled ? "已開啟，點兩下關閉" : "已關閉，點兩下開啟",
-                         button: true)
+            if path.row == 0 {
+                cell.display(title: "iOS 系統通知", detail: service.systemNotificationStatus + "，點兩下開啟權限或調整通知", button: true)
+            } else {
+                cell.display(title: "App 開啟時新訊息震動",
+                             detail: service.foregroundVibrationEnabled ? "已開啟，點兩下關閉" : "已關閉，點兩下開啟",
+                             button: true)
+            }
         case 1:
             cell.display(title: "使用指南", detail: "閱讀旁白翻頁、訊息操作、語音和翻譯說明",
                          button: true)
@@ -493,6 +505,10 @@ final class AccessibleSettingsController: UITableViewController {
         tableView.deselectRow(at: path, animated: true)
         switch path.section {
         case 0:
+            if path.row == 0 {
+                SystemNotificationManager.shared.requestPermission()
+                return
+            }
             service.toggleForegroundVibration()
             if let cell = tableView.cellForRow(at: path) as? AccessibleSettingCell {
                 cell.display(title: "App 開啟時新訊息震動",

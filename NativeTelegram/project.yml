@@ -42,6 +42,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: Resources/AppInfo.plist
+        CODE_SIGN_ENTITLEMENTS: Resources/App.entitlements
         INFOPLIST_KEY_CFBundleDisplayName: "Accessi Gram"
         INFOPLIST_KEY_UILaunchStoryboardName: LaunchScreen
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "錄製語音訊息"
