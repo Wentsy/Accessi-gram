@@ -47,17 +47,23 @@ final class NativeDocumentViewer: UIViewController, QLPreviewControllerDataSourc
             button.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
         }
         previewButton.addTarget(self, action: #selector(preview), for: .touchUpInside)
-        shareButton.addTarget(self, action: #selector(share), for: .touchUpInside)
-        let stack = UIStackView(arrangedSubviews: [nameLabel, previewButton, shareButton])
         if fileURL?.pathExtension.lowercased() == "ipa" {
-            let open = UIButton(type: .system)
-            open.setTitle("直接用其他 App 開啟 IPA", for: .normal)
-            open.accessibilityHint = "選擇簽名軟體來接收檔案"
-            open.titleLabel?.font = .preferredFont(forTextStyle: .headline)
-            open.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
-            open.addTarget(self, action: #selector(openIPA(_:)), for: .touchUpInside)
-            stack.addArrangedSubview(open)
+            shareButton.setTitle("開啟或分享 IPA", for: .normal)
+            shareButton.accessibilityLabel = "開啟或分享 IPA"
+            shareButton.accessibilityHint = "點兩下選擇簽名軟體或系統分享選單"
+            shareButton.menu = UIMenu(children: [
+                UIAction(title: "直接用其他 App 開啟 IPA") { [weak self] _ in
+                    self?.openIPA()
+                },
+                UIAction(title: "分享或儲存到檔案") { [weak self] _ in
+                    self?.share()
+                }
+            ])
+            shareButton.showsMenuAsPrimaryAction = true
+        } else {
+            shareButton.addTarget(self, action: #selector(share), for: .touchUpInside)
         }
+        let stack = UIStackView(arrangedSubviews: [nameLabel, previewButton, shareButton])
         stack.axis = .vertical
         stack.spacing = 22
         stack.alignment = .fill
@@ -87,11 +93,11 @@ final class NativeDocumentViewer: UIViewController, QLPreviewControllerDataSourc
         present(viewer, animated: true)
     }
 
-    @objc private func openIPA(_ sender: UIButton) {
+    private func openIPA() {
         guard let fileURL else { return }
         let controller = UIDocumentInteractionController(url: fileURL)
         interaction = controller
-        if !controller.presentOpenInMenu(from: sender.bounds, in: sender, animated: true) {
+        if !controller.presentOpenInMenu(from: shareButton.bounds, in: shareButton, animated: true) {
             interaction = nil
             let alert = UIAlertController(title: "無法開啟 IPA",
                 message: "請改用分享選單儲存到「檔案」，再從簽名軟體匯入。", preferredStyle: .alert)

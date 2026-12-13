@@ -165,10 +165,12 @@ final class NativeMediaScreen: UIViewController {
         ])
         content.didMove(toParent: self)
 
-        let share = UIBarButtonItem(title: "分享", style: .plain,
-                                    target: self, action: #selector(share))
-        share.accessibilityLabel = "分享或儲存附件"
-        navigationItem.rightBarButtonItem = share
+        if !(content is NativeDocumentViewer && url.pathExtension.lowercased() == "ipa") {
+            let share = UIBarButtonItem(title: "分享", style: .plain,
+                                        target: self, action: #selector(share))
+            share.accessibilityLabel = "分享或儲存附件"
+            navigationItem.rightBarButtonItem = share
+        }
         UIAccessibility.post(notification: .screenChanged, argument: content.view)
     }
 
