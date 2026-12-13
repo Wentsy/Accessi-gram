@@ -50,6 +50,35 @@ struct AccessibleMessageTimeline: UIViewRepresentable {
         let service: TelegramService
         var rendered: [TelegramMessage] = []
         var initialScrollDone = false
+        private var revision = 0
+
+        // Reuse measured estimates when swiping back across a tall row.
+        // Auto Layout still owns the actual height.
+        private struct Estimate {
+            let width: CGFloat
+            let category: UIContentSizeCategory
+            let height: CGFloat
+        }
+        private var estimates: [Int64: Estimate] = [:]
+
+        func tableView(_ tableView: UITableView, estimatedHeightForRowAt path: IndexPath) -> CGFloat {
+            guard rendered.indices.contains(path.row),
+                  let estimate = estimates[rendered[path.row].id],
+                  estimate.width == tableView.bounds.width,
+                  estimate.category == tableView.traitCollection.preferredContentSizeCategory
+            else { return tableView.estimatedRowHeight }
+            return estimate.height
+        }
+
+        func tableView(_ tableView: UITableView, didEndDisplaying cell: UITableViewCell,
+                       forRowAt indexPath: IndexPath) {
+            // An insertion can change index paths before this callback arrives.
+            guard let row = cell as? MessageRow, let message = row.displayed,
+                  row.bounds.height > 0, row.bounds.width == tableView.bounds.width else { return }
+            if estimates.count >= 512 { estimates.removeAll(keepingCapacity: true) }
+            estimates[message.id] = Estimate(width: row.bounds.width,
+                category: row.traitCollection.preferredContentSizeCategory, height: row.bounds.height)
+        }
         var onMenu: (TelegramMessage) -> Void
         var onReply: (TelegramMessage) -> Void
         var onMedia: (TelegramMessage) -> Void
@@ -93,6 +122,7 @@ struct AccessibleMessageTimeline: UIViewRepresentable {
 
         func tableView(_ tableView: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
             let cell = tableView.dequeueReusableCell(withIdentifier: "Message", for: path) as! MessageRow
+            cell.timeline = tableView
             configure(cell, message: rendered[path.row], index: path.row)
             return cell
         }
@@ -137,6 +167,8 @@ struct AccessibleMessageTimeline: UIViewRepresentable {
                 focusSearchResult(in: table)
                 return
             }
+            revision &+= 1
+            let update = revision
             let old = rendered
             let oldIDs = old.map(\.id)
             let newIDs = messages.map(\.id)
@@ -145,7 +177,7 @@ struct AccessibleMessageTimeline: UIViewRepresentable {
                 rendered = messages
                 for path in table.indexPathsForVisibleRows ?? [] {
                     if let cell = table.cellForRow(at: path) as? MessageRow, path.row < messages.count,
-                       old[path.row] != messages[path.row] {
+                       cell.displayed != messages[path.row] {
                         configure(cell, message: messages[path.row], index: path.row)
                     }
                 }
@@ -153,7 +185,9 @@ struct AccessibleMessageTimeline: UIViewRepresentable {
                 return
             }
 
-            let firstVisible = table.indexPathsForVisibleRows?.first
+            let visible = table.indexPathsForVisibleRows ?? []
+            let focused = visible.first { table.cellForRow(at: $0)?.accessibilityElementIsFocused() == true }
+            let firstVisible = focused ?? visible.first
             let anchorID = firstVisible.flatMap { $0.row < old.count ? old[$0.row].id : nil }
             let anchorOffset = firstVisible.map { table.rectForRow(at: $0).minY - table.contentOffset.y } ?? 0
             let atBottom = table.contentSize.height - table.contentOffset.y - table.bounds.height < 100
@@ -168,6 +202,11 @@ struct AccessibleMessageTimeline: UIViewRepresentable {
                 if case .insert(let offset, _, _) = change { return IndexPath(row: offset, section: 0) }
                 return nil
             }
+            // Only compensate for structural changes above the reading position.
+            // In particular, a new message at the end must never undo a swipe.
+            let appendedOnly = removed.isEmpty && added.allSatisfy { $0.row >= old.count }
+            let anchorIndex = appendedOnly ? nil : anchorID.flatMap { newIDs.firstIndex(of: $0) }
+            let shifted = !appendedOnly && anchorIndex != firstVisible?.row
             rendered = messages
 
             if firstLoad {
@@ -188,19 +227,29 @@ struct AccessibleMessageTimeline: UIViewRepresentable {
                     if !removed.isEmpty { table.deleteRows(at: removed, with: .none) }
                     if !added.isEmpty { table.insertRows(at: added, with: .none) }
                 } completion: { [weak self] _ in
-                    guard let self else { return }
+                    guard let self, self.revision == update else { return }
                     if atBottom && !UIAccessibility.isVoiceOverRunning,
                        newIDs.last != oldIDs.last, let last = newIDs.indices.last {
                         table.scrollToRow(at: IndexPath(row: last, section: 0), at: .bottom, animated: false)
-                    } else if let anchorID, let index = newIDs.firstIndex(of: anchorID) {
+                    } else if shifted, let index = anchorIndex,
+                              !table.isTracking, !table.isDecelerating,
+                              !table.visibleCells.contains(where: {
+                                  $0.accessibilityElementIsFocused() && ($0 as? MessageRow)?.displayed?.id != anchorID
+                              }) {
                         // Keep the identical message in precisely the same visual position
                         // after older history rows are inserted above it.
                         let y = table.rectForRow(at: IndexPath(row: index, section: 0)).minY - anchorOffset
-                        table.setContentOffset(CGPoint(x: 0, y: max(-table.adjustedContentInset.top, y)), animated: false)
+                        let top = -table.adjustedContentInset.top
+                        let bottom = table.contentSize.height - table.bounds.height + table.adjustedContentInset.bottom
+                        let target = max(top, min(y, bottom))
+                        if abs(table.contentOffset.y - target) > 0.5 {
+                            table.setContentOffset(CGPoint(x: table.contentOffset.x, y: target), animated: false)
+                        }
                     }
                     // Reconfigure changed visible rows without table reload or VoiceOver notifications.
                     for path in table.indexPathsForVisibleRows ?? [] {
-                        if path.row < messages.count, let cell = table.cellForRow(at: path) as? MessageRow {
+                        if path.row < messages.count, let cell = table.cellForRow(at: path) as? MessageRow,
+                           cell.displayed != messages[path.row] {
                             self.configure(cell, message: messages[path.row], index: path.row)
                         }
                     }
@@ -222,6 +271,22 @@ final class PagingTableView: UITableView {
 final class MessageRow: UITableViewCell {
     private var onActivate: (() -> Void)?
     private let content = UILabel()
+    weak var timeline: UITableView?
+    private(set) var displayed: TelegramMessage?
+
+    // A multi-screen message remains one complete spoken element. Use the
+    // visible portion for its focus ring so UIKit need not fit an oversized rect.
+    override var accessibilityFrame: CGRect {
+        get {
+            let frame = super.accessibilityFrame
+            guard let table = timeline, bounds.height > table.bounds.height,
+                  table.window != nil else { return frame }
+            let viewport = UIAccessibility.convertToScreenCoordinates(table.bounds.inset(by: table.adjustedContentInset), in: table)
+            let visible = frame.intersection(viewport)
+            return visible.isEmpty ? frame : visible
+        }
+        set { super.accessibilityFrame = newValue }
+    }
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: .default, reuseIdentifier: reuseIdentifier)
@@ -255,6 +320,7 @@ final class MessageRow: UITableViewCell {
         onDelete: @escaping () -> Void,
         onOpenLink: @escaping (TelegramMessageLink) -> Void
     ) {
+        displayed = message
         content.text = "\(message.sender)\n\(message.body)\n\(TelegramMessage.timestamp.string(from: message.date))"
         accessibilityLabel = message.spoken
         accessibilityLanguage = "zh-TW"
@@ -311,6 +377,7 @@ final class MessageRow: UITableViewCell {
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        displayed = nil
         onActivate = nil
         accessibilityCustomActions = nil
     }

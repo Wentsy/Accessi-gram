@@ -350,6 +350,13 @@ final class MessageThread: ObservableObject {
 
     func merge(_ incoming: [TelegramMessage]) {
         guard !incoming.isEmpty else { return }
+        // The common live-delivery path is already in ID order.
+        if incoming.count == 1, var message = incoming.first,
+           let last = messages.last, message.id > last.id {
+            message.translated = translationCache[message.id]
+            messages.append(message)
+            return
+        }
         var byID = Dictionary(uniqueKeysWithValues: messages.map { ($0.id, $0) })
         for var message in incoming {
             message.translated = translationCache[message.id]
