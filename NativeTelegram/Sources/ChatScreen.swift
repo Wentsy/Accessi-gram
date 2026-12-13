@@ -17,6 +17,7 @@ struct ChatScreen: View {
     @State private var showFiles = false
     @State private var attachmentStatus = ""
     @State private var showPhotos = false
+    @State private var fullMessage: TelegramMessage?
     @State private var mediaMessage: TelegramMessage?
     @State private var forwardMessage: TelegramMessage?
     @State private var showingChatSearch = false
@@ -103,6 +104,23 @@ struct ChatScreen: View {
         }
         .onAppear { service.open(chatID) }
         .onDisappear { service.close(chatID) }
+        .sheet(item: $fullMessage) { message in
+            NavigationStack {
+                ScrollView {
+                    Text(verbatim: message.body)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                }
+                .navigationTitle("訊息全文")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("關閉") { fullMessage = nil }
+                    }
+                }
+            }
+        }
         .sheet(item: $mediaMessage) { message in
             AccessibleMediaSheet(message: message, service: service)
         }
@@ -182,6 +200,9 @@ struct ChatScreen: View {
             .init("reply", "回覆訊息"),
             .init("copy", "複製訊息"),
         ]
+        if UIAccessibility.isVoiceOverRunning && !message.body.isEmpty {
+            choices.append(.init("fullText", "檢視訊息全文"))
+        }
         if message.fileID > 0 {
             choices.append(.init("open", message.fileKind == "voice" || message.fileKind == "audio"
                                  ? "播放語音訊息" : "開啟附件"))
@@ -266,9 +287,11 @@ struct ChatScreen: View {
         case "copy":
             UIPasteboard.general.string = message.body
             UIAccessibility.post(notification: .announcement, argument: "訊息已複製")
-        case "open", "bot", "react", "forward", "edit":
+        case "open", "bot", "react", "forward", "edit", "fullText":
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
                 switch id {
+                case "fullText":
+                    fullMessage = message
                 case "open":
                     mediaMessage = message
                 case "bot":

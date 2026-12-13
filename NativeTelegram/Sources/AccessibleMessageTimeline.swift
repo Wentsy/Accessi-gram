@@ -23,6 +23,7 @@ struct AccessibleMessageTimeline: UIViewRepresentable {
         table.showsVerticalScrollIndicator = false
         table.showsHorizontalScrollIndicator = false
         table.separatorStyle = .none
+        table.observeReadingMode()
         table.estimatedRowHeight = 72
         table.rowHeight = UITableView.automaticDimension
         table.register(MessageRow.self, forCellReuseIdentifier: "Message")
@@ -58,6 +59,7 @@ struct AccessibleMessageTimeline: UIViewRepresentable {
             let width: CGFloat
             let category: UIContentSizeCategory
             let height: CGFloat
+            let limit: CGFloat
         }
         private var estimates: [Int64: Estimate] = [:]
 
@@ -65,6 +67,7 @@ struct AccessibleMessageTimeline: UIViewRepresentable {
             guard rendered.indices.contains(path.row),
                   let estimate = estimates[rendered[path.row].id],
                   estimate.width == tableView.bounds.width,
+                  estimate.limit == (tableView as? PagingTableView)?.readingLimit,
                   estimate.category == tableView.traitCollection.preferredContentSizeCategory
             else { return tableView.estimatedRowHeight }
             return estimate.height
@@ -77,7 +80,8 @@ struct AccessibleMessageTimeline: UIViewRepresentable {
                   row.bounds.height > 0, row.bounds.width == tableView.bounds.width else { return }
             if estimates.count >= 512 { estimates.removeAll(keepingCapacity: true) }
             estimates[message.id] = Estimate(width: row.bounds.width,
-                category: row.traitCollection.preferredContentSizeCategory, height: row.bounds.height)
+                category: row.traitCollection.preferredContentSizeCategory, height: row.bounds.height,
+                limit: row.readingLimit)
         }
         var onMenu: (TelegramMessage) -> Void
         var onReply: (TelegramMessage) -> Void
@@ -122,7 +126,7 @@ struct AccessibleMessageTimeline: UIViewRepresentable {
 
         func tableView(_ tableView: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
             let cell = tableView.dequeueReusableCell(withIdentifier: "Message", for: path) as! MessageRow
-            cell.timeline = tableView
+            cell.readingLimit = (tableView as? PagingTableView)?.readingLimit ?? 0
             configure(cell, message: rendered[path.row], index: path.row)
             return cell
         }
@@ -262,6 +266,43 @@ struct AccessibleMessageTimeline: UIViewRepresentable {
 
 final class PagingTableView: UITableView {
     var olderAction: (() -> Void)?
+
+    // A page must contain more than one accessibility element, even when
+    // the body is thousands of lines of code. Zero restores full visual text.
+    var readingLimit: CGFloat {
+        guard UIAccessibility.isVoiceOverRunning else { return 0 }
+        let height = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
+        guard height > 0 else { return 160 }
+        return max(1, min(240, floor(height * 0.42) - 20))
+    }
+
+    func observeReadingMode() {
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshReadingMode),
+            name: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil)
+    }
+
+    @objc private func refreshReadingMode() {
+        setNeedsLayout()
+    }
+
+    private var lastLimit: CGFloat = -1
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let limit = readingLimit
+        guard limit != lastLimit else { return }
+        lastLimit = limit
+        // Wait until keyboard/rotation changes settle before resizing visible rows.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            guard let self, self.readingLimit == limit else { return }
+            let rows = self.visibleCells.compactMap { $0 as? MessageRow }
+            guard rows.contains(where: { $0.readingLimit != limit }) else { return }
+            UIView.performWithoutAnimation {
+                for row in rows { row.readingLimit = limit }
+                self.performBatchUpdates(nil)
+            }
+        }
+    }
+
     override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
         if direction == .down && contentOffset.y < 750 { olderAction?() }
         return super.accessibilityScroll(direction)
@@ -271,21 +312,14 @@ final class PagingTableView: UITableView {
 final class MessageRow: UITableViewCell {
     private var onActivate: (() -> Void)?
     private let content = UILabel()
-    weak var timeline: UITableView?
     private(set) var displayed: TelegramMessage?
-
-    // A multi-screen message remains one complete spoken element. Use the
-    // visible portion for its focus ring so UIKit need not fit an oversized rect.
-    override var accessibilityFrame: CGRect {
-        get {
-            let frame = super.accessibilityFrame
-            guard let table = timeline, bounds.height > table.bounds.height,
-                  table.window != nil else { return frame }
-            let viewport = UIAccessibility.convertToScreenCoordinates(table.bounds.inset(by: table.adjustedContentInset), in: table)
-            let visible = frame.intersection(viewport)
-            return visible.isEmpty ? frame : visible
+    private lazy var heightLimit = content.heightAnchor.constraint(lessThanOrEqualToConstant: 1)
+    var readingLimit: CGFloat = 0 {
+        didSet {
+            guard readingLimit != oldValue else { return }
+            heightLimit.constant = max(content.font.lineHeight.rounded(.up), readingLimit)
+            heightLimit.isActive = readingLimit > 0
         }
-        set { super.accessibilityFrame = newValue }
     }
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
@@ -297,6 +331,8 @@ final class MessageRow: UITableViewCell {
         content.isAccessibilityElement = false
         content.translatesAutoresizingMaskIntoConstraints = false
         content.numberOfLines = 0
+        heightLimit.priority = UILayoutPriority(999)
+        content.lineBreakMode = .byTruncatingTail
         content.font = UIFont.preferredFont(forTextStyle: .body)
         content.adjustsFontForContentSizeCategory = true
         contentView.addSubview(content)
