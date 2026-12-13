@@ -179,6 +179,21 @@ final class AccessibleConversationsController: UIViewController, UITableViewDele
                         confirmJoin(title: info.text("title"), approval: info.flag("creates_join_request"),
                                     method: "joinChatByInviteLink", arguments: args, chatID: id)
                     }
+                case "internalLinkTypeBotStart":
+                    let chat = try await service.query("searchPublicChat", ["username": link.text("bot_username")])
+                    let type = chat.object("type")
+                    let userID = type.number("user_id")
+                    guard type.text("@type") == "chatTypePrivate", userID != 0 else {
+                        service.errorMessage = "此連結的對象不是機器人。"
+                        return
+                    }
+                    let user = try await service.query("getUser", ["user_id": userID])
+                    guard user.object("type").text("@type") == "userTypeBot" else {
+                        service.errorMessage = "此連結的對象不是機器人。"
+                        return
+                    }
+                    openLinkedChat(chat.number("id"), start: BotStart(userID: userID,
+                        parameter: link.text("start_parameter")))
                 case "internalLinkTypePublicChat":
                     let chat = try await service.query("searchPublicChat", ["username": link.text("chat_username")])
                     let id = chat.number("id")
@@ -243,9 +258,9 @@ final class AccessibleConversationsController: UIViewController, UITableViewDele
         presenter?.present(alert, animated: true)
     }
 
-    private func openLinkedChat(_ id: Int64) {
+    private func openLinkedChat(_ id: Int64, start: BotStart? = nil) {
         guard let nav = navigationController else { return }
-        let open = { nav.pushViewController(UIHostingController(rootView: ChatScreen(chatID: id)), animated: true) }
+        let open = { nav.pushViewController(UIHostingController(rootView: ChatScreen(chatID: id, start: start)), animated: true) }
         if nav.presentedViewController != nil { nav.dismiss(animated: true, completion: open) }
         else { open() }
     }

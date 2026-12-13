@@ -74,7 +74,7 @@ final class NativeMediaScreen: UIViewController {
         service.download(message.fileID) { [weak self] url in
             guard let self else { return }
             if let url {
-                self.render(url)
+                self.prepareAttachment(url)
             } else {
                 self.status.text = "附件下載失敗"
                 self.status.accessibilityLabel = "附件下載失敗"
@@ -87,6 +87,28 @@ final class NativeMediaScreen: UIViewController {
         super.viewDidAppear(animated)
         if localURL == nil {
             UIAccessibility.post(notification: .screenChanged, argument: status)
+        }
+    }
+
+    private func prepareAttachment(_ url: URL) {
+        guard let name = IPAExport.filename(original: message.documentName, source: url) else {
+            render(url)
+            return
+        }
+        status.text = "正在準備 IPA 檔案"
+        status.accessibilityLabel = status.text
+        Task { [weak self] in
+            do {
+                let file = try await Task.detached(priority: .userInitiated) {
+                    try IPAExport.prepare(source: url, name: name)
+                }.value
+                self?.render(file)
+            } catch {
+                let reason = "無法匯出 IPA，" + error.localizedDescription
+                self?.status.text = reason
+                self?.status.accessibilityLabel = reason
+                UIAccessibility.post(notification: .announcement, argument: reason)
+            }
         }
     }
 

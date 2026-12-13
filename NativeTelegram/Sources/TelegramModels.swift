@@ -167,6 +167,7 @@ struct TelegramMessage: Identifiable, Equatable {
     var links: [TelegramMessageLink]
     let date: Date
     var fileID: Int
+    var documentName = ""
     var isVideoAttachment = false
     var fileKind: String
     var outgoing: Bool
@@ -270,6 +271,7 @@ struct TelegramMessage: Identifiable, Equatable {
             fileKind = "video"
         case "messageDocument":
             let filename = content.object("document").text("file_name")
+            documentName = filename
             let ext = (filename as NSString).pathExtension.lowercased()
             let audioExtensions: Set<String> = [
                 "mp3", "m4a", "aac", "wav", "aiff", "aif", "caf", "ogg", "opus", "flac"

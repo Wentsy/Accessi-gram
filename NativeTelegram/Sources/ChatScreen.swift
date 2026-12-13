@@ -2,6 +2,11 @@ import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
 
+struct BotStart {
+    let userID: Int64
+    let parameter: String
+}
+
 struct ChatScreen: View {
     let chatID: Int64
     @ObservedObject private var service = TelegramService.shared
@@ -17,7 +22,11 @@ struct ChatScreen: View {
     @State private var showingChatSearch = false
     @State private var searchSelection: TelegramMessage?
 
-    init(chatID: Int64) {
+    @State private var botStart: BotStart?
+    @State private var startingBot = false
+
+    init(chatID: Int64, start: BotStart? = nil) {
+        _botStart = State(initialValue: start)
         self.chatID = chatID
         _thread = StateObject(wrappedValue: TelegramService.shared.thread(chatID))
     }
@@ -51,6 +60,26 @@ struct ChatScreen: View {
                 AccessibleReplyBanner(sender: reply.sender, content: reply.body) {
                     thread.replyTo = nil
                 }
+            }
+            if let start = botStart {
+                Button("啟動機器人") {
+                    startingBot = true
+                    Task {
+                        defer { startingBot = false }
+                        do {
+                            _ = try await service.query("sendBotStartMessage", [
+                                "bot_user_id": start.userID, "chat_id": chatID,
+                                "parameter": start.parameter
+                            ])
+                            botStart = nil
+                        } catch {
+                            service.errorMessage = error.localizedDescription
+                        }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(startingBot)
+                .accessibilityHint("傳送啟動指令和連結中的參數")
             }
             composer
             if !attachmentStatus.isEmpty {

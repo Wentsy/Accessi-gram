@@ -17,6 +17,7 @@ struct AccessibleDocumentViewer: UIViewControllerRepresentable {
 
 @MainActor
 final class NativeDocumentViewer: UIViewController, QLPreviewControllerDataSource {
+    private var interaction: UIDocumentInteractionController?
     private var fileURL: URL?
     private var text = ""
     private let nameLabel = UILabel()
@@ -48,6 +49,15 @@ final class NativeDocumentViewer: UIViewController, QLPreviewControllerDataSourc
         previewButton.addTarget(self, action: #selector(preview), for: .touchUpInside)
         shareButton.addTarget(self, action: #selector(share), for: .touchUpInside)
         let stack = UIStackView(arrangedSubviews: [nameLabel, previewButton, shareButton])
+        if fileURL?.pathExtension.lowercased() == "ipa" {
+            let open = UIButton(type: .system)
+            open.setTitle("直接用其他 App 開啟 IPA", for: .normal)
+            open.accessibilityHint = "選擇簽名軟體來接收檔案"
+            open.titleLabel?.font = .preferredFont(forTextStyle: .headline)
+            open.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
+            open.addTarget(self, action: #selector(openIPA(_:)), for: .touchUpInside)
+            stack.addArrangedSubview(open)
+        }
         stack.axis = .vertical
         stack.spacing = 22
         stack.alignment = .fill
@@ -75,6 +85,19 @@ final class NativeDocumentViewer: UIViewController, QLPreviewControllerDataSourc
         let viewer = QLPreviewController()
         viewer.dataSource = self
         present(viewer, animated: true)
+    }
+
+    @objc private func openIPA(_ sender: UIButton) {
+        guard let fileURL else { return }
+        let controller = UIDocumentInteractionController(url: fileURL)
+        interaction = controller
+        if !controller.presentOpenInMenu(from: sender.bounds, in: sender, animated: true) {
+            interaction = nil
+            let alert = UIAlertController(title: "無法開啟 IPA",
+                message: "請改用分享選單儲存到「檔案」，再從簽名軟體匯入。", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "好", style: .default))
+            present(alert, animated: true)
+        }
     }
 
     @objc private func share() {
