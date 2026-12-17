@@ -3,7 +3,6 @@ import SwiftUI
 @main
 struct AccessiGramNativeApp: App {
     @StateObject private var service = TelegramService.shared
-    @UIApplicationDelegateAdaptor(SystemNotificationManager.self) private var notificationManager
 
     var body: some Scene {
         WindowGroup {
