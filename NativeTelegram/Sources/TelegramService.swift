@@ -2,7 +2,6 @@ import Foundation
 import Combine
 import Security
 import UIKit
-import UserNotifications
 import AudioToolbox
 import CoreHaptics
 import TDLibFramework
@@ -105,8 +104,6 @@ final class TelegramService: ObservableObject {
     @Published var moreChatsAvailable = true
     @Published var passwordHint = ""
     @Published var contacts: [TelegramContact] = []
-    @Published var systemNotificationStatus = "尚未取得通知權限"
-    @Published var notificationChatID: Int64?
     @Published var foregroundVibrationEnabled =
         UserDefaults.standard.object(forKey: "foregroundMessageVibration") as? Bool ?? true {
         didSet {
@@ -129,8 +126,6 @@ final class TelegramService: ObservableObject {
     private var authorizedSince = Date.distantFuture
     private var alreadyVibrated = Set<String>()
     private var recentVibrationIDs: [String] = []
-    private var currentPushToken = ""
-    private var registeredPushToken = ""
     private var visibleChatID: Int64?
     private var tapEngine: CHHapticEngine?
     private let notificationTap = UIImpactFeedbackGenerator(style: .medium)
@@ -288,7 +283,6 @@ final class TelegramService: ObservableObject {
         case "updateNewMessage":
             let message = json.object("message")
             receive(message)
-            postBackgroundNotification(for: message)
             if thread(message.number("chat_id")).hasOpened && !message.flag("is_outgoing") {
                 markChatRead(message.number("chat_id"), through: message.number("id"))
             }
@@ -380,54 +374,11 @@ final class TelegramService: ObservableObject {
                 alreadyVibrated.removeAll()
                 recentVibrationIDs.removeAll()
                 chatSyncStatus = "正在同步 Telegram 對話與群組"
-                SystemNotificationManager.shared.refreshAuthorizationStatus()
-                registerPendingPushToken()
                 loadContacts()
                 loadChats()
             }
         case "authorizationStateLoggingOut", "authorizationStateClosed": authStage = .phone
         default: authStage = .unknown
-        }
-    }
-
-    func registerPushToken(_ token: String) {
-        currentPushToken = token
-        registerPendingPushToken()
-    }
-
-    private func registerPendingPushToken() {
-        guard authStage == .ready, !currentPushToken.isEmpty,
-              registeredPushToken != currentPushToken else { return }
-
-        let sandbox = Bundle.main.object(forInfoDictionaryKey: "TelegramAPNsIsSandbox") as? Bool ?? false
-        request("registerDevice", [
-            "device_token": [
-                "@type": "deviceTokenApplePush",
-                "device_token": currentPushToken,
-                "is_app_sandbox": sandbox
-            ] as JSONObject,
-            "other_user_ids": [] as [Int64]
-        ]) { [weak self] result in
-            guard let self else { return }
-            if result.text("@type") == "pushReceiverId" {
-                self.registeredPushToken = self.currentPushToken
-                self.systemNotificationStatus = "iOS 通知已授權，Telegram 推播裝置已註冊"
-            } else if result.text("@type") == "error" {
-                self.systemNotificationStatus = "Telegram 推播註冊失敗：\(result.text("message"))"
-            }
-        }
-    }
-
-    func processPush(_ userInfo: JSONObject, completion: @escaping (Bool) -> Void) {
-        if clientID == 0 { start() }
-        guard let data = try? JSONSerialization.data(withJSONObject: userInfo) else {
-            completion(false)
-            return
-        }
-        request("processPushNotification", [
-            "payload": String(decoding: data, as: UTF8.self)
-        ]) { response in
-            completion(response.text("@type") != "error")
         }
     }
 
@@ -819,34 +770,6 @@ final class TelegramService: ObservableObject {
         loadSender(raw)
         let message = TelegramMessage(raw, users: users, chats: chatsByID)
         thread(message.chatID).merge([message])
-    }
-
-    /// TDLib processes Telegram's background payload, but it does not present
-    /// an iOS banner for this native client. Create the visible notification
-    /// after the update arrives while the app is backgrounded or suspended.
-    private func postBackgroundNotification(for raw: JSONObject) {
-        guard UIApplication.shared.applicationState != .active,
-              !raw.flag("is_outgoing") else { return }
-
-        let chatID = raw.number("chat_id")
-        let chatTitle = chatsByID[chatID]?.title ?? "Telegram"
-        let content = raw.object("content")
-        var body = content.object("text").text("text")
-        if body.isEmpty {
-            body = content.text("@type").replacingOccurrences(of: "message", with: "")
-        }
-        if body.isEmpty { body = "收到一則新訊息" }
-
-        let notification = UNMutableNotificationContent()
-        notification.title = chatTitle
-        notification.body = body
-        notification.sound = .default
-        notification.badge = NSNumber(value: max(1, chatsByID[chatID]?.unreadCount ?? 1))
-        notification.userInfo = ["chat_id": chatID, "message_id": raw.number("id")]
-        let identifier = "accessigram-\(chatID)-\(raw.number("id"))"
-        UNUserNotificationCenter.current().add(
-            UNNotificationRequest(identifier: identifier, content: notification, trigger: nil)
-        )
     }
 
     func sendText(chatID: Int64, text: String, replyID: Int64 = 0) {
