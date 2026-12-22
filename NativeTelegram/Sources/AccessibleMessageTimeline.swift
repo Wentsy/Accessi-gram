@@ -358,7 +358,7 @@ final class MessageRow: UITableViewCell {
     ) {
         displayed = message
         content.text = "\(message.sender)\n\(message.body)\n\(TelegramMessage.timestamp.string(from: message.date))"
-        accessibilityLabel = message.spoken
+        accessibilityAttributedLabel = VoiceOverLanguageLabel.attributed(message.spoken)
         accessibilityLanguage = "zh-TW"
         accessibilityHint = (message.fileKind == "voice")
             ? "點兩下播放語音訊息；上下滑動可選擇其他操作"

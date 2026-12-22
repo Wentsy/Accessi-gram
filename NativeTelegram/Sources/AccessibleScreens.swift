@@ -36,7 +36,7 @@ final class AccessibleChatCell: UITableViewCell {
                  onRemove: @escaping () -> Void) {
         textLabel?.text = chat.title
         detailTextLabel?.text = chat.lastPreview
-        accessibilityLabel = chat.spoken
+        accessibilityAttributedLabel = VoiceOverLanguageLabel.attributed(chat.spoken)
         accessibilityHint = "點兩下開啟對話，上下滑動可選擇聊天操作"
         accessibilityLanguage = "zh-TW"
         accessibilityCustomActions = [
