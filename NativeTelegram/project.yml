@@ -1,5 +1,6 @@
 name: AccessiGramNative
 options:
+  developmentLanguage: zh-Hant
   bundleIdPrefix: org.accessigram
   deploymentTarget:
     iOS: "16.0"
